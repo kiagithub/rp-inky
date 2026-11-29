@@ -1662,7 +1662,8 @@
       if (usb.mounted && usb.pct != null) {
         const lvl = usb.pct >= 90 ? "crit" : usb.pct >= 80 ? "warn" : "ok";
         usbEl.classList.remove("hidden");
-        setHealthItem("#health-usb", `💽 USB: ${usb.used_gb}/${usb.total_gb} GB (${Math.round(usb.pct)}%)`, lvl);
+        usbEl.textContent = `💽 USB: ${usb.used_gb}/${usb.total_gb} GB (${Math.round(usb.pct)}%) ▸`;
+        usbEl.className = `health-item health-btn ${lvl}`;
       } else {
         usbEl.classList.add("hidden");
       }
@@ -1690,6 +1691,71 @@
     const loadPart = h.load_1m != null ? ` • Load ${h.load_1m.toFixed(2)}` : "";
     setHealthItem("#health-uptime", `⏱ Up: ${h.uptime_human || "—"}${loadPart}`);
   }
+
+  // -------------------- USB Drive Explorer Modal --------------------
+  let usbCurrentPath = "";
+  let usbParentPath = null;
+
+  async function loadUsbFiles(relPath = "") {
+    const listEl = $("#usb-file-list");
+    listEl.textContent = "Loading USB files…";
+    try {
+      const data = await api(`/api/usb/files?path=${encodeURIComponent(relPath)}`);
+      usbCurrentPath = data.rel_path || "";
+      usbParentPath = data.parent_path;
+      const u = data.usage || {};
+      const usageTxt = u.available ? ` • ${u.used_gb}/${u.total_gb} GB (${Math.round(u.pct || 0)}%)` : "";
+      $("#usb-modal-path").textContent = `${data.mount_point}${usbCurrentPath ? `/${usbCurrentPath}` : ""}${usageTxt}`;
+      $("#btn-usb-up").classList.toggle("hidden", usbParentPath === null);
+
+      const entries = data.entries || [];
+      if (!data.mounted) {
+        listEl.innerHTML = `<p class="muted small">USB drive is not mounted at ${esc(data.mount_point)}.</p>`;
+        return;
+      }
+      if (!entries.length) {
+        listEl.innerHTML = `<p class="muted small">This folder is empty.</p>`;
+        return;
+      }
+
+      listEl.innerHTML = entries
+        .map((e) => {
+          const icon = e.is_dir ? "📁" : "📄";
+          const actionBtn = e.is_dir
+            ? `<button type="button" class="btn btn-ghost btn-sm" data-usb-open="${esc(e.rel_path)}">Open</button>`
+            : `<a class="btn btn-ghost btn-sm" href="/api/usb/download?path=${encodeURIComponent(e.rel_path)}" style="text-decoration:none">⬇</a>`;
+          return `
+          <div class="usb-row">
+            <div class="usb-row-main">
+              <span>${icon}</span>
+              <span class="usb-name" title="${esc(e.name)}">${esc(e.name)}</span>
+            </div>
+            <div class="usb-row-meta">
+              <span>${esc(e.size_human)}</span>
+              <span>${esc(e.modified_at)}</span>
+              ${actionBtn}
+            </div>
+          </div>`;
+        })
+        .join("");
+
+      listEl.querySelectorAll("button[data-usb-open]").forEach((btn) => {
+        btn.addEventListener("click", () => loadUsbFiles(btn.dataset.usbOpen));
+      });
+    } catch (err) {
+      listEl.innerHTML = `<p class="muted small">Error: ${esc(err.message)}</p>`;
+    }
+  }
+
+  $("#health-usb").addEventListener("click", () => {
+    $("#usb-modal").classList.remove("hidden");
+    loadUsbFiles("");
+  });
+  $("#btn-close-usb").addEventListener("click", () => $("#usb-modal").classList.add("hidden"));
+  $("#btn-usb-refresh").addEventListener("click", () => loadUsbFiles(usbCurrentPath));
+  $("#btn-usb-up").addEventListener("click", () => {
+    if (usbParentPath !== null) loadUsbFiles(usbParentPath);
+  });
 
   $("#btn-close-dev-modal").addEventListener("click", () => $("#device-modal").classList.add("hidden"));
   $("#device-alias-form").addEventListener("submit", async (e) => {

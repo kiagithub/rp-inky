@@ -8,7 +8,7 @@
   <title>COCO Home Automation Dashboard</title>
   <link rel="icon" type="image/png" href="/img/coco-badge.png">
   <link rel="apple-touch-icon" href="/img/coco-badge.png">
-  <link rel="stylesheet" href="/style.css?v=10">
+  <link rel="stylesheet" href="/style.css?v=11">
 </head>
 <body>
   <header class="topbar">
@@ -30,7 +30,7 @@
       <span class="health-item" id="health-temp" title="Raspberry Pi CPU temperature">🌡 CPU: —</span>
       <span class="health-item" id="health-ram" title="System memory usage">🧠 RAM: —</span>
       <span class="health-item" id="health-disk" title="SD card root filesystem usage">💾 SD: —</span>
-      <span class="health-item hidden" id="health-usb" title="USB offload drive (/mnt/coco-usb) usage">💽 USB: —</span>
+      <button type="button" class="health-item health-btn hidden" id="health-usb" title="Click to browse files on your USB drive (/mnt/coco-usb)">💽 USB: —</button>
       <span class="health-item" id="health-power" title="Power supply & thermal throttling status">⚡ Power: —</span>
       <span class="health-item hidden" id="health-log2ram" title="log2ram /var/log RAM buffer usage">🪵 Log2RAM: —</span>
       <span class="health-item" id="health-uptime" title="System uptime & 1m load">⏱ Up: —</span>
@@ -666,6 +666,24 @@ sudo systemctl restart inky-webui</pre>
     </div>
   </div>
 
-  <script src="/app.js?v=13"></script>
+  <!-- USB Storage Browser Modal -->
+  <div id="usb-modal" class="modal hidden">
+    <div class="modal-card modal-wide">
+      <div class="card-header">
+        <div>
+          <h3>💽 USB Drive Explorer</h3>
+          <p class="muted small" id="usb-modal-path">/mnt/coco-usb</p>
+        </div>
+        <div class="btn-row">
+          <button type="button" id="btn-usb-up" class="btn btn-ghost btn-sm hidden">⬆ Up</button>
+          <button type="button" id="btn-usb-refresh" class="btn btn-ghost btn-sm">⟳</button>
+          <button type="button" id="btn-close-usb" class="btn btn-ghost btn-sm">✕</button>
+        </div>
+      </div>
+      <div id="usb-file-list" class="usb-file-list">Loading…</div>
+    </div>
+  </div>
+
+  <script src="/app.js?v=14"></script>
 </body>
 </html>

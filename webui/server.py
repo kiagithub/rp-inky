@@ -398,6 +398,24 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
             elif path == "/api/aranet/status":
                 scan = (query.get("scan") or [""])[0] == "1"
                 self._send_json(self.ctx.aranet.get_status(force_scan=scan))
+            elif path == "/api/usb/files":
+                rel = (query.get("path") or [""])[0]
+                self._send_json(sh.list_usb_directory(rel))
+            elif path == "/api/usb/download":
+                rel = (query.get("path") or [""])[0]
+                _, target = sh.resolve_usb_path(rel)
+                if not target.is_file():
+                    self._send_json({"error": "File not found"}, status=HTTPStatus.NOT_FOUND)
+                    return
+                ctype, _ = mimetypes.guess_type(target.name)
+                data = target.read_bytes()
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", ctype or "application/octet-stream")
+                self.send_header("Content-Disposition", f'attachment; filename="{target.name}"')
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(data)
             else:
                 self._send_json({"error": "Unknown endpoint"}, status=HTTPStatus.NOT_FOUND)
         except (ValueError, FileNotFoundError) as exc:

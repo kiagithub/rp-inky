@@ -872,6 +872,64 @@ input[type="range"] {
   background: rgba(239, 68, 68, 0.14);
 }
 
+.health-btn {
+  cursor: pointer;
+  font: inherit;
+  transition: filter 0.15s ease;
+}
+
+.health-btn:hover {
+  filter: brightness(1.18);
+}
+
+.modal-wide {
+  max-width: 640px;
+}
+
+.usb-file-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 62vh;
+  overflow-y: auto;
+}
+
+.usb-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 11px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  font-size: 0.86rem;
+}
+
+.usb-row-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.usb-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.usb-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
 /* ==================== VPN Country Switcher ==================== */
 .country-grid {
   display: flex;

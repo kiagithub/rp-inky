@@ -5,6 +5,7 @@ import re
 import shutil
 import subprocess
 from contextlib import suppress
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
@@ -204,6 +205,85 @@ def read_usb_storage_info(mount_point: str = "/mnt/coco-usb") -> dict[str, Any]:
         "total_gb": info["total_gb"],
         "free_gb": info["free_gb"],
         "pct": info["pct"],
+    }
+
+
+def _format_size(num_bytes: int) -> str:
+    if num_bytes < 1024:
+        return f"{num_bytes} B"
+    if num_bytes < 1024 * 1024:
+        return f"{num_bytes / 1024.0:.1f} KB"
+    if num_bytes < 1024 * 1024 * 1024:
+        return f"{num_bytes / (1024.0 * 1024.0):.1f} MB"
+    return f"{num_bytes / (1024.0 * 1024.0 * 1024.0):.2f} GB"
+
+
+def resolve_usb_path(rel_path: str = "", mount_point: str = "/mnt/coco-usb") -> tuple[Path, Path]:
+    """Safely resolve a relative path inside mount_point, preventing directory traversal."""
+    root = Path(mount_point).resolve()
+    clean_rel = (rel_path or "").strip().lstrip("/")
+    target = (root / clean_rel).resolve() if clean_rel else root
+    if target != root and not str(target).startswith(str(root) + os.sep):
+        raise ValueError("Invalid path outside USB mount.")
+    return root, target
+
+
+def list_usb_directory(rel_path: str = "", mount_point: str = "/mnt/coco-usb", require_mount: bool = True) -> dict[str, Any]:
+    """List folders and files on the USB offload drive safely for the COCO Dashboard."""
+    mp = Path(mount_point)
+    mounted = mp.is_dir() and (not require_mount or os.path.ismount(str(mp)))
+    if not mounted:
+        return {
+            "mounted": False,
+            "mount_point": mount_point,
+            "rel_path": "",
+            "parent_path": None,
+            "usage": read_usb_storage_info(mount_point),
+            "entries": [],
+        }
+
+    root, target = resolve_usb_path(rel_path, mount_point)
+    if not target.is_dir():
+        raise FileNotFoundError(f"Directory not found: {rel_path or '/'}")
+
+    norm_rel = "" if target == root else target.relative_to(root).as_posix()
+    parent_rel = None if target == root else ("" if target.parent == root else target.parent.relative_to(root).as_posix())
+
+    entries: list[dict[str, Any]] = []
+    try:
+        items = list(target.iterdir())
+    except PermissionError:
+        items = []
+
+    for item in items:
+        if item.name == "lost+found":
+            continue
+        with suppress(OSError):
+            st = item.stat()
+            is_dir = item.is_dir()
+            item_count: Optional[int] = None
+            if is_dir:
+                with suppress(OSError):
+                    item_count = sum(1 for _ in item.iterdir())
+            entries.append(
+                {
+                    "name": item.name,
+                    "rel_path": item.relative_to(root).as_posix(),
+                    "is_dir": is_dir,
+                    "size_bytes": 0 if is_dir else int(st.st_size),
+                    "size_human": f"{item_count} item(s)" if is_dir and item_count is not None else ("Folder" if is_dir else _format_size(int(st.st_size))),
+                    "modified_at": datetime.fromtimestamp(st.st_mtime, tz=timezone.utc).strftime("%Y-%m-%d %H:%M"),
+                }
+            )
+
+    entries.sort(key=lambda e: (0 if e["is_dir"] else 1, e["name"].lower()))
+    return {
+        "mounted": True,
+        "mount_point": mount_point,
+        "rel_path": norm_rel,
+        "parent_path": parent_rel,
+        "usage": read_disk_info(str(root)),
+        "entries": entries,
     }
 
 

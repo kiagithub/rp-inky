@@ -820,6 +820,27 @@ def test_aranet_ble_parsers_endpoints_and_co2_alerts(tmp_path, monkeypatch):
     assert "CO2 Normal: 850 ppm" in fired[1][2]
 
 
+def test_usb_directory_listing_and_traversal_protection(tmp_path):
+    usb_root = tmp_path / "coco-usb"
+    (usb_root / "photos").mkdir(parents=True)
+    (usb_root / "photos" / "cat.jpg").write_bytes(b"12345")
+    (usb_root / "notes.txt").write_text("hello", encoding="utf-8")
+
+    listing = sh.list_usb_directory("", mount_point=str(usb_root), require_mount=False)
+    assert listing["mounted"] is True
+    assert listing["entries"][0]["name"] == "photos"
+    assert listing["entries"][0]["is_dir"] is True
+    assert listing["entries"][1]["name"] == "notes.txt"
+
+    sub = sh.list_usb_directory("photos", mount_point=str(usb_root), require_mount=False)
+    assert sub["parent_path"] == ""
+    assert sub["entries"][0]["name"] == "cat.jpg"
+
+    with pytest.raises(ValueError, match="outside USB mount"):
+        sh.list_usb_directory("../etc", mount_point=str(usb_root), require_mount=False)
+
+
+
 
 
 
