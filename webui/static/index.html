@@ -6,13 +6,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#0f172a">
   <title>COCO Home Automation Dashboard</title>
-  <link rel="stylesheet" href="/style.css?v=9">
+  <link rel="icon" type="image/png" href="/img/coco-badge.png">
+  <link rel="apple-touch-icon" href="/img/coco-badge.png">
+  <link rel="stylesheet" href="/style.css?v=10">
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <!-- COCO_BADGE_PLACEHOLDER: Replace [COCO] below with your custom emoji or <img> logo -->
-      <span class="brand-badge" id="coco-badge" title="COCO Badge Placeholder">[COCO]</span>
+      <img src="/img/coco-badge.png" alt="Coco Home" class="brand-logo">
       <div>
         <h1>COCO Home Automation Dashboard</h1>
         <p class="subtitle">Photos • VPN • Network • Air / CO₂ • Litter-Robot • Watchdog • WoL</p>
@@ -36,19 +37,20 @@
   </div>
 
   <nav class="tabs" role="tablist">
-    <button class="tab active" data-tab="photos">🖼 Photos</button>
-    <button class="tab" data-tab="vpn">🛡 VPN</button>
-    <button class="tab" data-tab="network">🌐 Network</button>
-    <button class="tab" data-tab="aranet">🌬 Air / CO2</button>
-    <button class="tab" data-tab="litterrobot">🐱 Litter-Robot</button>
-    <button class="tab" data-tab="monitor">📡 Watchdog</button>
-    <button class="tab" data-tab="wol">⚡ Wake-on-LAN</button>
+    <button class="tab active" data-tab="photos"><img src="/img/emoji/lights.png" class="tab-emoji" alt=""> Photos</button>
+    <button class="tab" data-tab="vpn"><img src="/img/emoji/locked.png" class="tab-emoji" alt=""> VPN</button>
+    <button class="tab" data-tab="network"><img src="/img/emoji/away.png" class="tab-emoji" alt=""> Network</button>
+    <button class="tab" data-tab="aranet"><img src="/img/emoji/cozy.png" class="tab-emoji" alt=""> Air / CO₂</button>
+    <button class="tab" data-tab="litterrobot"><img src="/img/emoji/night.png" class="tab-emoji" alt=""> Litter-Robot</button>
+    <button class="tab" data-tab="monitor"><img src="/img/emoji/alert.png" class="tab-emoji" alt=""> Watchdog</button>
+    <button class="tab" data-tab="wol"><img src="/img/emoji/lights.png" class="tab-emoji" alt=""> Wake-on-LAN</button>
   </nav>
 
   <div id="toast" class="toast hidden"></div>
 
   <div id="pin-modal" class="modal hidden">
-    <div class="modal-card">
+    <div class="modal-card center-modal">
+      <img src="/img/emoji/locked.png" class="modal-emoji" alt="Locked">
       <h2>Enter Dashboard PIN</h2>
       <p class="muted">This Raspberry Pi dashboard is PIN-protected.</p>
       <form id="pin-form">

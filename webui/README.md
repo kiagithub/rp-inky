@@ -1,4 +1,4 @@
-# [EMOJI_PLACEHOLDER] COCO Home Automation Dashboard — Web Hub
+# 🐈‍⬛ COCO Home Automation Dashboard — Web Hub
 
 A lightweight, zero-bloat web control panel (`http://<pi-ip>:8080`) for Raspberry Pi 4 (~15 MB RAM, <1% idle CPU, zero external CDN dependencies so it works even if your ISP is down).
 

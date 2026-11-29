@@ -1,4 +1,4 @@
-# [EMOJI_PLACEHOLDER] log2ram — MicroSD Card Lifespan Protector
+# 🪵 log2ram — MicroSD Card Lifespan Protector
 
 Mounts `/var/log` in a **128 MB RAM disk** (~3% of a 4 GB Raspberry Pi 4) and syncs logs back to the microSD card once per hour and on clean shutdown via `rsync`. This cuts continuous SD card writes dramatically so your COCO Home Automation Dashboard Pi can run 24/7 for years.
 

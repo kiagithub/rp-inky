@@ -1,4 +1,4 @@
-# [EMOJI_PLACEHOLDER] COCO Home Automation Dashboard — Multi-Country VPN & 5 GHz Hotspot
+# 🛡 COCO Home Automation Dashboard — Multi-Country VPN & 5 GHz Hotspot
 
 Turns your Raspberry Pi 4 into a **multi-purpose** home router and dashboard:
 

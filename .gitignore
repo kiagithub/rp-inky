@@ -26,3 +26,7 @@ vpn/profiles/*
 
 webui/.state/
 webui/config.local.json
+
+# Raw high-res source artwork (optimized web assets live in webui/static/img/ and docs/)
+Coco_badge.jpeg
+Coco_emoji_set.jpeg

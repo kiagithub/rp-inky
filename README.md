@@ -1,8 +1,13 @@
-# [EMOJI_PLACEHOLDER] COCO Home Automation Dashboard
+<p align="center">
+  <img src="docs/coco-badge.png" alt="COCO Home Automation Dashboard" width="160">
+</p>
 
-<!-- BADGE_PLACEHOLDER: Add your custom Shields.io badges / logo image here -->
-<!-- Example: ![Release](https://img.shields.io/badge/release-v1.0-blue) ![Platform](https://img.shields.io/badge/platform-Raspberry%20Pi%204-red) ![License](https://img.shields.io/badge/license-MIT-green) -->
-> `[BADGE_PLACEHOLDER: Status / Version / Platform Badges]`
+# 🐈‍⬛ COCO Home Automation Dashboard
+
+![Release](https://img.shields.io/badge/branch-release-2dd4bf?style=flat-square)
+![Platform](https://img.shields.io/badge/platform-Raspberry%20Pi%204-f59e0b?style=flat-square)
+![Python](https://img.shields.io/badge/python-3.9%2B-38bdf8?style=flat-square)
+![License](https://img.shields.io/badge/license-MIT-22c55e?style=flat-square)
 
 An all-in-one, lightweight **Raspberry Pi 4** home automation appliance and mobile-friendly web dashboard (`http://<pi-ip>:8080`) with zero external CDN dependencies and minimal memory footprint (~15–30 MB RAM).
 
@@ -92,10 +97,15 @@ Open **`http://<your-pi-ip>:8080`** from your phone or computer!
 
 ---
 
-## Customizing Your COCO Badge & Emojis
+## 🐈‍⬛ Custom COCO Artwork & Emojis
 
-- **Web Dashboard Header Badge**: Open [webui/static/index.html](webui/static/index.html) and search for `COCO_BADGE_PLACEHOLDER` to replace `[COCO]` with your own emoji or `<img src="...">` logo.
-- **README Badges**: Replace `[EMOJI_PLACEHOLDER]` and `[BADGE_PLACEHOLDER]` at the top of this file.
+The dashboard uses custom COCO Home iconography stored in `webui/static/img/`:
+- **App Icon, Favicon & Header Badge**: `webui/static/img/coco-badge.png`
+- **Custom Tab & Modal Emojis**: `webui/static/img/emoji/{lights,night,locked,cozy,alert,away}.png`
+
+<p align="center">
+  <img src="docs/coco-emoji-set.jpg" alt="COCO Smart Home Emoji Set" width="420">
+</p>
 
 ---
 

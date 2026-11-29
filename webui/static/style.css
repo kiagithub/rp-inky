@@ -48,21 +48,38 @@ body {
   gap: 12px;
 }
 
-.brand-badge {
+.brand-logo {
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  object-fit: cover;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  box-shadow: 0 0 12px rgba(45, 212, 191, 0.25);
+  flex-shrink: 0;
+}
+
+.tab {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  min-width: 42px;
-  height: 36px;
-  padding: 0 8px;
-  border-radius: 10px;
-  background: rgba(56, 189, 248, 0.14);
-  border: 1px dashed rgba(56, 189, 248, 0.55);
-  color: var(--primary);
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
+  gap: 6px;
+}
+
+.tab-emoji {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
   flex-shrink: 0;
+}
+
+.center-modal {
+  text-align: center;
+}
+
+.modal-emoji {
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+  margin-bottom: 8px;
 }
 
 .topbar h1 {

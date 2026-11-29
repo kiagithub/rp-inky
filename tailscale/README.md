@@ -1,4 +1,4 @@
-# [EMOJI_PLACEHOLDER] Tailscale — Secure Remote Access for COCO Home Automation Dashboard
+# 🔐 Tailscale — Secure Remote Access for COCO Home Automation Dashboard
 
 Runs **Tailscale** (~45 MB RAM, <1% CPU) cleanly alongside the **COCO Home Automation Dashboard** (`:8080`), **AdGuard Home** (`:3000`), and your VPN Hotspot.
 
