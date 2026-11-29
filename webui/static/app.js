@@ -50,6 +50,7 @@
       $(`#tab-${activeTab}`).classList.add("active");
       if (activeTab === "vpn") loadVpnStatus();
       if (activeTab === "network") loadNetwork(false);
+      if (activeTab === "aranet") loadAranet(false);
       if (activeTab === "litterrobot") loadLitterRobot(false);
       if (activeTab === "monitor") loadMonitor();
       if (activeTab === "wol") loadWol();
@@ -1136,7 +1137,159 @@
   $("#net-search").addEventListener("input", renderNetworkView);
   $("#net-filter-scope").addEventListener("change", renderNetworkView);
 
-  // -------------------- Tab 4: Litter-Robot 4 --------------------
+  // -------------------- Tab 4: Aranet4 CO2 --------------------
+  function renderAranet(data) {
+    const banner = $("#aranet-install-banner");
+    if (banner) banner.style.display = data.installed ? "none" : "block";
+
+    const thr = data.co2_threshold_ppm || 1000;
+    const unit = data.temp_unit === "F" ? "F" : "C";
+    $("#aranet-threshold").value = String(thr);
+    $("#aranet-unit").value = unit;
+    $("#aranet-alerts-enabled").checked = data.alerts_enabled !== false;
+    if (document.activeElement !== $("#aranet-room")) $("#aranet-room").value = data.room_name || "";
+    if (document.activeElement !== $("#aranet-mac")) $("#aranet-mac").value = data.address || "";
+    $("#aranet-threshold-lbl").textContent = `Alert ≥ ${thr} ppm`;
+
+    const r = data.reading;
+    const co2El = $("#aranet-co2-val");
+    const pill = $("#aranet-status-pill");
+    const title = $("#aranet-title");
+    const meta = $("#aranet-meta");
+
+    if (r && r.co2 != null) {
+      const label = data.room_name || r.name || "Aranet4";
+      title.textContent = `🌬 ${label}`;
+      co2El.textContent = String(r.co2);
+      const colorCls = r.co2 >= thr ? "red" : r.co2 >= Math.round(thr * 0.8) ? "yellow" : "green";
+      co2El.className = `co2-value ${colorCls}`;
+
+      if (r.co2 >= thr) {
+        pill.textContent = `HIGH CO₂ (≥ ${thr})`;
+        pill.className = "pill pill-bad";
+      } else if (r.co2 >= Math.round(thr * 0.8)) {
+        pill.textContent = "MODERATE";
+        pill.className = "pill pill-warn";
+      } else {
+        pill.textContent = "GOOD AIR";
+        pill.className = "pill pill-ok";
+      }
+
+      const tempVal = unit === "F" ? r.temperature_f : r.temperature_c;
+      $("#aranet-temp").textContent = tempVal != null ? `${tempVal}°${unit}` : "—";
+      $("#aranet-hum").textContent = r.humidity != null ? `${r.humidity}%` : "—";
+      $("#aranet-press").textContent = r.pressure_hpa != null ? `${r.pressure_hpa} hPa` : "—";
+      $("#aranet-batt").textContent = r.battery != null ? `${r.battery}%` : "—";
+      $("#aranet-rssi").textContent = r.rssi != null ? `${r.rssi} dBm` : "—";
+      $("#aranet-age").textContent = r.age_seconds != null ? `${r.age_seconds}s ago` : "Just now";
+      meta.textContent = `BLE ${r.address} • Updated ${r.updated_at || "just now"}`;
+    } else {
+      co2El.textContent = "—";
+      co2El.className = "co2-value";
+      pill.textContent = data.error ? "ERROR" : "NO READING";
+      pill.className = data.error ? "pill pill-bad" : "pill pill-neutral";
+      if (data.error) {
+        meta.textContent = `BLE Error: ${data.error}`;
+      } else if (r && !r.smart_home_enabled) {
+        meta.textContent = `Found ${r.name} (${r.address}), but Smart Home Integration is OFF in the Aranet Home app.`;
+      }
+    }
+
+    const hist = data.history || [];
+    const chartWrap = $("#aranet-chart-wrap");
+    const chartEl = $("#aranet-chart");
+    if (hist.length >= 2) {
+      chartWrap.classList.remove("hidden");
+      const slice = hist.slice(-24);
+      const maxVal = Math.max(thr + 200, ...slice.map((h) => h.co2 || 400));
+      chartEl.innerHTML = slice
+        .map((h) => {
+          const pct = Math.max(10, Math.round(((h.co2 || 400) / maxVal) * 100));
+          const bCls = h.co2 >= thr ? "co2-bar-crit" : h.co2 >= Math.round(thr * 0.8) ? "co2-bar-warn" : "co2-bar-ok";
+          const tShort = (h.t || "").slice(11, 16);
+          return `<div class="lr-chart-col" title="${esc(tShort)} — ${h.co2} ppm">
+            <div class="lr-chart-bar ${bCls}" style="height:${pct}%"></div>
+          </div>`;
+        })
+        .join("");
+    } else {
+      chartWrap.classList.add("hidden");
+    }
+
+    const devList = $("#aranet-devices-list");
+    const devs = data.devices || [];
+    if (!devs.length) {
+      devList.innerHTML = `<p class="muted small">No Aranet4 sensors detected nearby yet. Make sure Bluetooth is enabled and click <strong>Scan Bluetooth</strong>.</p>`;
+    } else {
+      devList.innerHTML = devs
+        .map(
+          (d) => `
+        <div class="wol-item">
+          <div>
+            <strong>${esc(d.name)}</strong> — <code>${esc(d.address)}</code>
+            <div class="muted small">${d.co2 != null ? `${d.co2} ppm • Batt ${d.battery ?? "?"}%` : "Enable Smart Home Integration in Aranet app"}${d.rssi != null ? ` • ${d.rssi} dBm` : ""}</div>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" data-pick-aranet="${esc(d.address)}" data-pick-aranet-name="${esc(d.name)}">Use</button>
+        </div>`
+        )
+        .join("");
+      devList.querySelectorAll("button[data-pick-aranet]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          $("#aranet-mac").value = btn.dataset.pickAranet;
+          if (!$("#aranet-room").value) $("#aranet-room").value = btn.dataset.pickAranetName;
+        });
+      });
+    }
+  }
+
+  async function loadAranet(scanNow = false) {
+    const btn = $("#btn-aranet-scan");
+    if (scanNow && btn) {
+      btn.disabled = true;
+      btn.textContent = "Scanning BLE…";
+    }
+    try {
+      const data = await api(scanNow ? "/api/aranet/status?scan=1" : "/api/aranet/status");
+      renderAranet(data);
+      if (scanNow) {
+        showToast(
+          data.reading && data.reading.co2 != null
+            ? `Aranet4: ${data.reading.co2} ppm CO₂`
+            : data.error || "BLE scan finished."
+        );
+      }
+    } catch (err) {
+      if (scanNow) showToast(err.message, true);
+    } finally {
+      if (scanNow && btn) {
+        btn.disabled = false;
+        btn.textContent = "🔍 Scan Bluetooth";
+      }
+    }
+  }
+
+  $("#btn-aranet-scan").addEventListener("click", () => loadAranet(true));
+  $("#aranet-config-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const res = await api("/api/aranet/config", {
+        method: "POST",
+        json: {
+          co2_threshold_ppm: parseInt($("#aranet-threshold").value || "1000", 10),
+          temp_unit: $("#aranet-unit").value,
+          room_name: $("#aranet-room").value.trim(),
+          address: $("#aranet-mac").value.trim(),
+          alerts_enabled: $("#aranet-alerts-enabled").checked,
+        },
+      });
+      renderAranet(res);
+      showToast("Saved Aranet4 CO₂ alert settings!");
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+
+  // -------------------- Tab 5: Litter-Robot 4 --------------------
   function renderLitterRobot(data) {
     const installBanner = $("#lr-install-banner");
     if (installBanner) installBanner.style.display = data.installed ? "none" : "block";

@@ -51,6 +51,7 @@ rp-inky/
 │   ├── system_health.py Pi CPU temp, RAM, SD card & power/thermal throttling telemetry
 │   ├── adguard.py    AdGuard Home local status bridge
 │   ├── tailscale.py  Tailscale remote access status bridge
+│   ├── aranet.py     Aranet4 CO2 Bluetooth Low Energy monitor & CO2 threshold alerts
 │   ├── litterrobot.py Whisker Litter-Robot 4 dashboard & alerts (pylitterbot)
 │   ├── monitor.py    ISP/VPN/LAN/System uptime monitor, push alerts & Wake-on-LAN
 │   └── README.md     Web Hub setup, network scanner & phone notifications guide

@@ -301,8 +301,10 @@ class UptimeMonitor:
         self._sys_alert_state: dict[str, bool] = {"temp": False, "disk": False, "throttled": False}
         self._last_net_scan = 0.0
         self._last_lr_check = 0.0
+        self._last_aranet_check = 0.0
         self.network_scanner: Any = None
         self.litterrobot_bridge: Any = None
+        self.aranet_monitor: Any = None
 
     def start(self) -> None:
         """Start the background periodic probing thread."""
@@ -341,6 +343,11 @@ class UptimeMonitor:
                 self._last_lr_check = time.monotonic()
                 with suppress(Exception):
                     self.litterrobot_bridge.check_alerts(self.dispatch_external_alert)
+            # Background Aranet4 BLE CO2 check every 2 minutes
+            if self.aranet_monitor is not None and (time.monotonic() - self._last_aranet_check) >= 120.0:
+                self._last_aranet_check = time.monotonic()
+                with suppress(Exception):
+                    self.aranet_monitor.check_alerts(self.dispatch_external_alert)
             interval = max(15, int(mon_cfg.get("interval_seconds", 60)))
             self._wake_event.wait(interval)
             self._wake_event.clear()

@@ -26,6 +26,7 @@ if str(REPO_ROOT) not in sys.path:
 from photoframe import photoframe as pf  # noqa: E402
 from vpn import manager as vm  # noqa: E402
 from webui import adguard as wag  # noqa: E402
+from webui import aranet as war  # noqa: E402
 from webui import litterrobot as wlr  # noqa: E402
 from webui import monitor as wm  # noqa: E402
 from webui import network as wn  # noqa: E402
@@ -97,6 +98,13 @@ DEFAULT_WEBUI_CONFIG: dict[str, Any] = {
         "password": "",
         "alerts_enabled": True,
         "alert_drawer_pct": 85,
+    },
+    "aranet": {
+        "address": "",
+        "room_name": "",
+        "alerts_enabled": True,
+        "co2_threshold_ppm": 1000,
+        "temp_unit": "C",
     },
 }
 
@@ -217,8 +225,14 @@ class AppContext:
             webui_config_getter=self.get_config,
             local_config_updater=self.update_local_config,
         )
+        self.aranet = war.AranetMonitor(
+            webui_config_getter=self.get_config,
+            local_config_updater=self.update_local_config,
+            state_dir=cfg["_state_dir"],
+        )
         self.monitor.network_scanner = self.network
         self.monitor.litterrobot_bridge = self.litterrobot
+        self.monitor.aranet_monitor = self.aranet
 
     def _on_new_network_devices(self, devices: list[dict[str, Any]]) -> None:
         """Push a Watchdog alert when brand-new unknown device(s) join the Wi-Fi or VPN hotspot."""
@@ -381,6 +395,9 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
             elif path == "/api/litterrobot/status":
                 force = (query.get("refresh") or [""])[0] == "1"
                 self._send_json(self.ctx.litterrobot.get_status(force=force))
+            elif path == "/api/aranet/status":
+                scan = (query.get("scan") or [""])[0] == "1"
+                self._send_json(self.ctx.aranet.get_status(force_scan=scan))
             else:
                 self._send_json({"error": "Unknown endpoint"}, status=HTTPStatus.NOT_FOUND)
         except (ValueError, FileNotFoundError) as exc:
@@ -566,6 +583,10 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
                         value=body_json.get("value"),
                     )
                 )
+
+            elif path == "/api/aranet/config":
+                body_json = self._read_json_body()
+                self._send_json(self.ctx.aranet.save_config(body_json))
 
             else:
                 self._send_json({"error": "Unknown endpoint"}, status=HTTPStatus.NOT_FOUND)

@@ -29,7 +29,11 @@ A lightweight, zero-bloat web control panel (`http://<pi-ip>:8080`) that runs al
    - **New-Device & Unknown-Device Alerts**: Automatically baselines existing devices on first run, flags brand-new unknown MAC addresses with an amber **`NEW`** badge + **`✓ Trust`** button, and sends a phone push alert via your Watchdog notification channel (toggleable via **🔔 Alert on New Devices**).
    - 1-tap **+ Watch** and **+ WoL** shortcuts on every device row.
 
-5. **Litter-Robot 4 Dashboard (`🐱 Litter-Robot`)**
+5. **Aranet4 Air Quality & CO₂ Monitor (`🌬 Air / CO2`)**
+   - Reads live **CO₂ (ppm)**, **Temperature (°C/°F)**, **Humidity (%)**, **Pressure (hPa)**, and **Battery (%)** over passive Bluetooth Low Energy (`bleak`, ~2 MB install) — turn on **Smart Home Integration** in the Aranet Home app for zero battery drain.
+   - Logs a rolling CO₂ trend chart and sends **Watchdog phone push alerts** whenever CO₂ exceeds your custom threshold (default `1000 ppm`, with `100 ppm` hysteresis recovery alert).
+
+6. **Litter-Robot 4 Dashboard (`🐱 Litter-Robot`)**
    - Built on [`pylitterbot`](https://github.com/natekspencer/pylitterbot) (optional; auto-installed by `install-webui.sh` or `pip install pylitterbot`).
    - Live **Waste Drawer %** and **Clean Litter %** gauges, **last cat weight**, **7-day clean cycle bar chart**, and **recent activity timeline**.
    - **1-Tap Controls**: Start Clean Cycle, Night Light, Panel Lockout, Sleep Mode, and Cycle Wait Time (3 / 7 / 15 / 25 / 30 min).

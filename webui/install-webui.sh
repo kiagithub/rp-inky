@@ -69,8 +69,12 @@ fi
 if ! "$PYTHON" -c "import PIL" >/dev/null 2>&1; then
     "$PYTHON" -m pip install pillow
 fi
-"$PYTHON" -m pip install --quiet pillow-heif >/dev/null 2>&1 || true
-"$PYTHON" -m pip install --quiet pylitterbot >/dev/null 2>&1 || true
+"$PYTHON" -m pip install --no-cache-dir --quiet pillow-heif >/dev/null 2>&1 || true
+"$PYTHON" -m pip install --no-cache-dir --quiet bleak >/dev/null 2>&1 || true
+# Allow non-root Web UI user to scan Bluetooth Low Energy (Aranet4 CO2)
+if getent group bluetooth >/dev/null 2>&1; then
+    sudo usermod -aG bluetooth "$RUN_USER" || true
+fi
 
 chmod +x "$WEBUI_DIR/server.py"
 

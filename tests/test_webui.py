@@ -747,6 +747,80 @@ def test_litterrobot_serialization_endpoints_and_alerts(tmp_path, monkeypatch):
     assert "Waste Drawer" in fired[0][2]
 
 
+def test_aranet_ble_parsers_endpoints_and_co2_alerts(tmp_path, monkeypatch):
+    import struct
+
+    from webui import aranet as war
+
+    # 8-byte header (flags=0x21 Smart Home ON) + <HHHBBBHH (13 bytes)
+    mfg_payload = bytes([0x21, 0x01, 0x04, 0x01, 0, 0, 0, 0]) + struct.pack(
+        "<HHHBBBHH", 1250, 444, 10132, 48, 87, 2, 300, 42
+    )
+    parsed = war.parse_aranet_manufacturer_data(mfg_payload)
+    assert parsed is not None
+    assert parsed["co2"] == 1250
+    assert parsed["temperature_c"] == 22.2
+    assert parsed["pressure_hpa"] == 1013.2
+    assert parsed["humidity"] == 48
+    assert parsed["battery"] == 87
+    assert parsed["status"] == "yellow"
+    assert parsed["age_seconds"] == 42
+
+    gatt_parsed = war.parse_aranet_gatt_current(struct.pack("<HHHBBBHH", 780, 420, 10100, 45, 92, 1, 300, 10))
+    assert gatt_parsed is not None
+    assert gatt_parsed["co2"] == 780
+    assert gatt_parsed["temperature_c"] == 21.0
+
+    for sub in ("photoframe", "vpn", "webui"):
+        (tmp_path / sub).mkdir()
+    cfg_path = tmp_path / "webui" / "config.json"
+    cfg_path.write_text(json.dumps({"port": 8080, "aranet": {"co2_threshold_ppm": 1000, "room_name": "Office"}}), encoding="utf-8")
+    ctx = ws.AppContext(cfg_path)
+
+    current_co2 = {"val": 1250}
+
+    async def fake_scan(duration=5.0, target_address=""):
+        return [
+            {
+                "address": "AA:BB:CC:11:22:33",
+                "name": "Aranet4 12345",
+                "rssi": -61,
+                "smart_home_enabled": True,
+                "co2": current_co2["val"],
+                "temperature_c": 22.2,
+                "temperature_f": 72.0,
+                "humidity": 48,
+                "pressure_hpa": 1013.2,
+                "battery": 87,
+                "status": "yellow",
+                "interval_seconds": 300,
+                "age_seconds": 15,
+            }
+        ]
+
+    monkeypatch.setattr(war, "is_ble_installed", lambda: True)
+    monkeypatch.setattr(war, "_ble_scan_aranet4", fake_scan)
+
+    # GET /api/aranet/status?scan=1
+    code, body = _dispatch_http(ctx, b"GET /api/aranet/status?scan=1 HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+    assert code == 200
+    data = json.loads(body.decode("utf-8"))
+    assert data["reading"]["co2"] == 1250
+    assert len(data["history"]) == 1
+
+    # CO2 alert triggers at 1250 >= 1000, recovers below 900
+    fired = []
+    ctx.aranet.check_alerts(lambda *args: fired.append(args))
+    assert len(fired) == 1
+    assert "High CO2: 1250 ppm" in fired[0][2]
+
+    current_co2["val"] = 850
+    ctx.aranet.check_alerts(lambda *args: fired.append(args))
+    assert len(fired) == 2
+    assert "CO2 Normal: 850 ppm" in fired[1][2]
+
+
+
 
 
 

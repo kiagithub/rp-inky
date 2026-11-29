@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#0f172a">
   <title>rp-inky Hub — Frame • VPN • Network • Watchdog • WoL</title>
-  <link rel="stylesheet" href="/style.css?v=6">
+  <link rel="stylesheet" href="/style.css?v=7">
 </head>
 <body>
   <header class="topbar">
@@ -38,6 +38,7 @@
     <button class="tab active" data-tab="photos">🖼 Photos</button>
     <button class="tab" data-tab="vpn">🛡 VPN</button>
     <button class="tab" data-tab="network">🌐 Network</button>
+    <button class="tab" data-tab="aranet">🌬 Air / CO2</button>
     <button class="tab" data-tab="litterrobot">🐱 Litter-Robot</button>
     <button class="tab" data-tab="monitor">📡 Watchdog</button>
     <button class="tab" data-tab="wol">⚡ Wake-on-LAN</button>
@@ -321,7 +322,97 @@
       </div>
     </section>
 
-    <!-- ==================== TAB 4: LITTER-ROBOT 4 ==================== -->
+    <!-- ==================== TAB 4: ARANET4 CO2 ==================== -->
+    <section id="tab-aranet" class="tab-panel">
+      <div class="card" id="aranet-install-banner" style="display:none">
+        <h2>Install <code>bleak</code> (~2 MB) on Your Raspberry Pi</h2>
+        <p class="muted small mt-xs">Bluetooth Low Energy scanning requires <code>bleak</code>. Run on your Pi:</p>
+        <pre class="code-block mt-xs">~/.virtualenvs/pimoroni/bin/pip install --no-cache-dir bleak
+sudo usermod -aG bluetooth $USER
+sudo systemctl restart inky-webui</pre>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 id="aranet-title">🌬 Aranet4 Air Quality</h2>
+            <p class="muted small" id="aranet-meta">Passive Bluetooth Low Energy — turn on "Smart Home Integration" in the Aranet Home app for battery-free live updates.</p>
+          </div>
+          <div class="btn-row wrap-row">
+            <span id="aranet-status-pill" class="pill pill-neutral">Waiting…</span>
+            <button id="btn-aranet-scan" class="btn btn-primary btn-sm" type="button">🔍 Scan Bluetooth</button>
+          </div>
+        </div>
+
+        <div class="aranet-hero" id="aranet-hero">
+          <div class="co2-main">
+            <span class="co2-value" id="aranet-co2-val">—</span>
+            <span class="co2-unit">ppm CO₂</span>
+          </div>
+          <div class="aranet-metrics">
+            <div class="kv-item"><span>Temperature</span><strong id="aranet-temp">—</strong></div>
+            <div class="kv-item"><span>Humidity</span><strong id="aranet-hum">—</strong></div>
+            <div class="kv-item"><span>Pressure</span><strong id="aranet-press">—</strong></div>
+            <div class="kv-item"><span>Battery</span><strong id="aranet-batt">—</strong></div>
+            <div class="kv-item"><span>Signal (RSSI)</span><strong id="aranet-rssi">—</strong></div>
+            <div class="kv-item"><span>Reading Age</span><strong id="aranet-age">—</strong></div>
+          </div>
+        </div>
+
+        <div id="aranet-chart-wrap" class="mt hidden">
+          <div class="net-section-title">
+            <h3 class="small muted">Recent CO₂ Trend (ppm)</h3>
+            <span class="muted small" id="aranet-threshold-lbl">Alert ≥ 1000 ppm</span>
+          </div>
+          <div id="aranet-chart" class="lr-chart"></div>
+        </div>
+      </div>
+
+      <div class="grid-two">
+        <div class="card">
+          <h2>CO₂ Alert Settings</h2>
+          <p class="muted small">Sends a phone push notification via your Watchdog channels whenever CO₂ stays above your threshold (and a recovery alert once it drops 100 ppm below).</p>
+          <form id="aranet-config-form" class="stack-sm mt-sm">
+            <div class="row-inputs">
+              <div>
+                <label class="field-label">CO₂ Alert Threshold (ppm)</label>
+                <input type="number" id="aranet-threshold" value="1000" min="450" max="5000" step="50">
+              </div>
+              <div>
+                <label class="field-label">Temperature Unit</label>
+                <select id="aranet-unit">
+                  <option value="C">Celsius (°C)</option>
+                  <option value="F">Fahrenheit (°F)</option>
+                </select>
+              </div>
+            </div>
+            <div class="row-inputs">
+              <div>
+                <label class="field-label">Room / Label (optional)</label>
+                <input type="text" id="aranet-room" placeholder="e.g. Home Office, Bedroom">
+              </div>
+              <div>
+                <label class="field-label">Pinned BLE MAC (optional)</label>
+                <input type="text" id="aranet-mac" placeholder="Auto-detect first Aranet4">
+              </div>
+            </div>
+            <label class="checkbox-row small">
+              <input type="checkbox" id="aranet-alerts-enabled" checked>
+              <span>🔔 Send Watchdog push alert when CO₂ exceeds threshold</span>
+            </label>
+            <button type="submit" class="btn btn-primary btn-sm">Save CO₂ Settings</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>Nearby Aranet4 Sensors</h2>
+          <p class="muted small">Tap <strong>Use</strong> on any discovered Aranet4 to pin it (or leave blank to auto-detect).</p>
+          <div id="aranet-devices-list" class="stack-xs mt-sm muted small">Click "Scan Bluetooth" above to discover nearby Aranet4 monitors.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 5: LITTER-ROBOT 4 ==================== -->
     <section id="tab-litterrobot" class="tab-panel">
       <div class="card" id="lr-install-banner" style="display:none">
         <h2>Install <code>pylitterbot</code> on Your Raspberry Pi</h2>
@@ -556,6 +647,6 @@ sudo systemctl restart inky-webui</pre>
     </div>
   </div>
 
-  <script src="/app.js?v=9"></script>
+  <script src="/app.js?v=10"></script>
 </body>
 </html>
