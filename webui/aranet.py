@@ -210,7 +210,7 @@ class AranetMonitor:
         with self._lock:
             reading = dict(self._last_reading) if self._last_reading else None
             devices = list(self._last_devices)
-            history = list(self._history[-48:])
+            history = list(self._history[-144:])
             err = self._last_error
         return {
             "installed": is_ble_installed(),

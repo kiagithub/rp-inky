@@ -1011,15 +1011,14 @@ input[type="range"] {
 }
 
 /* ==================== Aranet4 CO2 Dashboard ==================== */
-.aranet-hero {
+.aranet-hero-grid {
   display: grid;
-  grid-template-columns: minmax(170px, 230px) 1fr;
-  gap: 16px;
-  align-items: center;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
 }
 
-@media (max-width: 680px) {
-  .aranet-hero {
+@media (max-width: 640px) {
+  .aranet-hero-grid {
     grid-template-columns: 1fr;
   }
 }
@@ -1028,7 +1027,7 @@ input[type="range"] {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 12px;
-  padding: 20px 16px;
+  padding: 18px 14px;
   text-align: center;
   display: flex;
   flex-direction: column;
@@ -1037,8 +1036,16 @@ input[type="range"] {
   gap: 4px;
 }
 
+.hero-kicker {
+  font-size: 0.76rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  font-weight: 700;
+}
+
 .co2-value {
-  font-size: 2.8rem;
+  font-size: 2.85rem;
   font-weight: 800;
   line-height: 1.05;
   letter-spacing: -0.02em;
@@ -1047,6 +1054,8 @@ input[type="range"] {
 .co2-value.green { color: #4ade80; }
 .co2-value.yellow { color: #fbbf24; }
 .co2-value.red { color: #f87171; }
+.co2-value.temp-color { color: #38bdf8; }
+.co2-value.hum-color { color: #2dd4bf; }
 
 .co2-unit {
   font-size: 0.85rem;
@@ -1054,12 +1063,21 @@ input[type="range"] {
   font-weight: 600;
 }
 
-.aranet-metrics {
+.aranet-secondary {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
   gap: 10px;
 }
 
-.co2-bar-ok { background: var(--green); border-color: #4ade80; }
-.co2-bar-warn { background: var(--amber); border-color: #fbbf24; }
-.co2-bar-crit { background: var(--red); border-color: #f87171; }
+.aranet-svg-wrap {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+.aranet-svg-wrap svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}

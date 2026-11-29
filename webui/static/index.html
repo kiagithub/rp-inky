@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#0f172a">
   <title>rp-inky Hub — Frame • VPN • Network • Watchdog • WoL</title>
-  <link rel="stylesheet" href="/style.css?v=7">
+  <link rel="stylesheet" href="/style.css?v=8">
 </head>
 <body>
   <header class="topbar">
@@ -340,31 +340,46 @@ sudo systemctl restart inky-webui</pre>
           </div>
           <div class="btn-row wrap-row">
             <span id="aranet-status-pill" class="pill pill-neutral">Waiting…</span>
-            <button id="btn-aranet-scan" class="btn btn-primary btn-sm" type="button">🔍 Scan Bluetooth</button>
+            <button id="btn-aranet-scan" class="btn btn-primary btn-sm" type="button">⟳ Refresh Now</button>
           </div>
         </div>
 
-        <div class="aranet-hero" id="aranet-hero">
+        <div class="aranet-hero-grid" id="aranet-hero">
           <div class="co2-main">
+            <span class="hero-kicker">CO₂ Level</span>
             <span class="co2-value" id="aranet-co2-val">—</span>
-            <span class="co2-unit">ppm CO₂</span>
+            <span class="co2-unit">ppm</span>
           </div>
-          <div class="aranet-metrics">
-            <div class="kv-item"><span>Temperature</span><strong id="aranet-temp">—</strong></div>
-            <div class="kv-item"><span>Humidity</span><strong id="aranet-hum">—</strong></div>
-            <div class="kv-item"><span>Pressure</span><strong id="aranet-press">—</strong></div>
-            <div class="kv-item"><span>Battery</span><strong id="aranet-batt">—</strong></div>
-            <div class="kv-item"><span>Signal (RSSI)</span><strong id="aranet-rssi">—</strong></div>
-            <div class="kv-item"><span>Reading Age</span><strong id="aranet-age">—</strong></div>
+          <div class="co2-main">
+            <span class="hero-kicker">Temperature</span>
+            <span class="co2-value temp-color" id="aranet-temp">—</span>
+            <span class="co2-unit" id="aranet-temp-unit">°C</span>
+          </div>
+          <div class="co2-main">
+            <span class="hero-kicker">Humidity</span>
+            <span class="co2-value hum-color" id="aranet-hum">—</span>
+            <span class="co2-unit">% RH</span>
           </div>
         </div>
 
-        <div id="aranet-chart-wrap" class="mt hidden">
+        <div class="aranet-secondary mt-sm">
+          <div class="kv-item"><span>Pressure</span><strong id="aranet-press">—</strong></div>
+          <div class="kv-item"><span>Battery</span><strong id="aranet-batt">—</strong></div>
+          <div class="kv-item"><span>Signal (RSSI)</span><strong id="aranet-rssi">—</strong></div>
+          <div class="kv-item"><span>Reading Age</span><strong id="aranet-age">—</strong></div>
+        </div>
+
+        <div id="aranet-chart-wrap" class="mt">
           <div class="net-section-title">
-            <h3 class="small muted">Recent CO₂ Trend (ppm)</h3>
+            <div class="btn-row wrap-row">
+              <h3 class="small muted">Trend Chart</h3>
+              <button type="button" class="btn btn-primary btn-sm chart-tab" data-aranet-metric="co2">CO₂</button>
+              <button type="button" class="btn btn-ghost btn-sm chart-tab" data-aranet-metric="temp">Temp</button>
+              <button type="button" class="btn btn-ghost btn-sm chart-tab" data-aranet-metric="humidity">Humidity</button>
+            </div>
             <span class="muted small" id="aranet-threshold-lbl">Alert ≥ 1000 ppm</span>
           </div>
-          <div id="aranet-chart" class="lr-chart"></div>
+          <div id="aranet-chart" class="aranet-svg-wrap mt-xs"></div>
         </div>
       </div>
 
@@ -647,6 +662,6 @@ sudo systemctl restart inky-webui</pre>
     </div>
   </div>
 
-  <script src="/app.js?v=10"></script>
+  <script src="/app.js?v=11"></script>
 </body>
 </html>

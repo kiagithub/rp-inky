@@ -1138,7 +1138,136 @@
   $("#net-filter-scope").addEventListener("change", renderNetworkView);
 
   // -------------------- Tab 4: Aranet4 CO2 --------------------
+  let lastAranetData = null;
+  let aranetChartMetric = "co2";
+
+  function formatLocalShortTime(isoStr) {
+    if (!isoStr) return "";
+    const d = new Date(isoStr);
+    if (Number.isNaN(d.getTime())) return String(isoStr).slice(11, 16);
+    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
+
+  function renderAranetChart() {
+    const chartEl = $("#aranet-chart");
+    if (!chartEl || !lastAranetData) return;
+
+    const hist = lastAranetData.history || [];
+    const thr = lastAranetData.co2_threshold_ppm || 1000;
+    const unit = lastAranetData.temp_unit === "F" ? "F" : "C";
+
+    const points = hist
+      .map((h) => {
+        let val = null;
+        if (aranetChartMetric === "co2") val = h.co2;
+        else if (aranetChartMetric === "temp" && h.temp_c != null) {
+          val = unit === "F" ? Math.round((h.temp_c * 9 / 5 + 32) * 10) / 10 : h.temp_c;
+        } else if (aranetChartMetric === "humidity") val = h.humidity;
+        return val != null ? { t: h.t, v: Number(val) } : null;
+      })
+      .filter(Boolean);
+
+    if (!points.length) {
+      chartEl.innerHTML = `<p class="muted small center-text" style="padding:20px 0">No trend data yet — click <strong>⟳ Refresh Now</strong> or wait 2 minutes for automatic background readings.</p>`;
+      return;
+    }
+
+    const W = 640;
+    const H = 190;
+    const padL = 46;
+    const padR = 16;
+    const padT = 16;
+    const padB = 28;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+
+    const vals = points.map((p) => p.v);
+    let minV = Math.min(...vals);
+    let maxV = Math.max(...vals);
+    if (aranetChartMetric === "co2") {
+      minV = Math.min(minV, 400);
+      maxV = Math.max(maxV, thr + 100);
+    } else if (aranetChartMetric === "humidity") {
+      minV = Math.max(0, Math.floor(minV - 5));
+      maxV = Math.min(100, Math.ceil(maxV + 5));
+    } else {
+      minV = Math.floor(minV - 2);
+      maxV = Math.ceil(maxV + 2);
+    }
+    if (maxV <= minV) maxV = minV + 10;
+
+    const xAt = (idx) => (points.length === 1 ? padL + plotW / 2 : padL + (idx / (points.length - 1)) * plotW);
+    const yAt = (v) => padT + plotH - ((v - minV) / (maxV - minV)) * plotH;
+
+    const strokeColor = aranetChartMetric === "co2" ? "#4ade80" : aranetChartMetric === "temp" ? "#38bdf8" : "#2dd4bf";
+    const unitSuffix = aranetChartMetric === "co2" ? " ppm" : aranetChartMetric === "temp" ? `°${unit}` : "%";
+
+    const coords = points.map((p, i) => [xAt(i), yAt(p.v), p]);
+    const linePath = coords.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+    const areaPath =
+      coords.length >= 2
+        ? `${linePath} L${coords[coords.length - 1][0].toFixed(1)},${(padT + plotH).toFixed(1)} L${coords[0][0].toFixed(1)},${(padT + plotH).toFixed(1)} Z`
+        : "";
+
+    const midV = (minV + maxV) / 2;
+    const yTicks = [maxV, midV, minV];
+    const gridSvg = yTicks
+      .map((tv) => {
+        const y = yAt(tv).toFixed(1);
+        const lbl = aranetChartMetric === "co2" ? Math.round(tv) : tv.toFixed(1);
+        return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#263554" stroke-dasharray="3,4" stroke-width="1"/>
+                <text x="${padL - 6}" y="${(Number(y) + 4).toFixed(1)}" text-anchor="end" fill="#94a3b8" font-size="11">${lbl}</text>`;
+      })
+      .join("");
+
+    let thrSvg = "";
+    if (aranetChartMetric === "co2" && thr >= minV && thr <= maxV) {
+      const ty = yAt(thr).toFixed(1);
+      thrSvg = `<line x1="${padL}" y1="${ty}" x2="${W - padR}" y2="${ty}" stroke="#ef4444" stroke-dasharray="6,4" stroke-width="1.5"/>
+                <text x="${W - padR - 4}" y="${(Number(ty) - 4).toFixed(1)}" text-anchor="end" fill="#f87171" font-size="10">Alert ${thr} ppm</text>`;
+    }
+
+    const dotsSvg = coords
+      .map(([x, y, p]) => {
+        const dotColor =
+          aranetChartMetric === "co2"
+            ? p.v >= thr
+              ? "#ef4444"
+              : p.v >= Math.round(thr * 0.8)
+              ? "#f59e0b"
+              : "#22c55e"
+            : strokeColor;
+        const tip = `${formatLocalShortTime(p.t)} — ${p.v}${unitSuffix}`;
+        return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${points.length > 30 ? 2.5 : 4}" fill="${dotColor}"><title>${esc(tip)}</title></circle>`;
+      })
+      .join("");
+
+    const firstLbl = formatLocalShortTime(points[0].t);
+    const midLbl = points.length >= 3 ? formatLocalShortTime(points[Math.floor(points.length / 2)].t) : "";
+    const lastLbl = points.length >= 2 ? formatLocalShortTime(points[points.length - 1].t) : "";
+
+    chartEl.innerHTML = `
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Aranet4 trend chart">
+        <defs>
+          <linearGradient id="aranetAreaGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${strokeColor}" stop-opacity="0.32"/>
+            <stop offset="100%" stop-color="${strokeColor}" stop-opacity="0.02"/>
+          </linearGradient>
+        </defs>
+        ${gridSvg}
+        ${thrSvg}
+        ${areaPath ? `<path d="${areaPath}" fill="url(#aranetAreaGrad)"/>` : ""}
+        ${coords.length >= 2 ? `<path d="${linePath}" fill="none" stroke="${strokeColor}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>` : ""}
+        ${dotsSvg}
+        <text x="${padL}" y="${H - 8}" fill="#94a3b8" font-size="11">${esc(firstLbl)}</text>
+        ${midLbl ? `<text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="#94a3b8" font-size="11">${esc(midLbl)}</text>` : ""}
+        ${lastLbl ? `<text x="${W - padR}" y="${H - 8}" text-anchor="end" fill="#94a3b8" font-size="11">${esc(lastLbl)}</text>` : ""}
+      </svg>
+      ${points.length === 1 ? `<p class="muted small center-text mt-xs">1 reading logged so far — background readings are recorded automatically every 2 minutes.</p>` : ""}`;
+  }
+
   function renderAranet(data) {
+    lastAranetData = data;
     const banner = $("#aranet-install-banner");
     if (banner) banner.style.display = data.installed ? "none" : "block";
 
@@ -1150,6 +1279,7 @@
     if (document.activeElement !== $("#aranet-room")) $("#aranet-room").value = data.room_name || "";
     if (document.activeElement !== $("#aranet-mac")) $("#aranet-mac").value = data.address || "";
     $("#aranet-threshold-lbl").textContent = `Alert ≥ ${thr} ppm`;
+    $("#aranet-temp-unit").textContent = `°${unit}`;
 
     const r = data.reading;
     const co2El = $("#aranet-co2-val");
@@ -1176,16 +1306,18 @@
       }
 
       const tempVal = unit === "F" ? r.temperature_f : r.temperature_c;
-      $("#aranet-temp").textContent = tempVal != null ? `${tempVal}°${unit}` : "—";
-      $("#aranet-hum").textContent = r.humidity != null ? `${r.humidity}%` : "—";
+      $("#aranet-temp").textContent = tempVal != null ? String(tempVal) : "—";
+      $("#aranet-hum").textContent = r.humidity != null ? String(r.humidity) : "—";
       $("#aranet-press").textContent = r.pressure_hpa != null ? `${r.pressure_hpa} hPa` : "—";
       $("#aranet-batt").textContent = r.battery != null ? `${r.battery}%` : "—";
       $("#aranet-rssi").textContent = r.rssi != null ? `${r.rssi} dBm` : "—";
       $("#aranet-age").textContent = r.age_seconds != null ? `${r.age_seconds}s ago` : "Just now";
-      meta.textContent = `BLE ${r.address} • Updated ${r.updated_at || "just now"}`;
+      meta.textContent = `BLE ${r.address} • Updated ${formatLocalShortTime(r.updated_at) || "just now"}`;
     } else {
       co2El.textContent = "—";
       co2El.className = "co2-value";
+      $("#aranet-temp").textContent = "—";
+      $("#aranet-hum").textContent = "—";
       pill.textContent = data.error ? "ERROR" : "NO READING";
       pill.className = data.error ? "pill pill-bad" : "pill pill-neutral";
       if (data.error) {
@@ -1195,31 +1327,12 @@
       }
     }
 
-    const hist = data.history || [];
-    const chartWrap = $("#aranet-chart-wrap");
-    const chartEl = $("#aranet-chart");
-    if (hist.length >= 2) {
-      chartWrap.classList.remove("hidden");
-      const slice = hist.slice(-24);
-      const maxVal = Math.max(thr + 200, ...slice.map((h) => h.co2 || 400));
-      chartEl.innerHTML = slice
-        .map((h) => {
-          const pct = Math.max(10, Math.round(((h.co2 || 400) / maxVal) * 100));
-          const bCls = h.co2 >= thr ? "co2-bar-crit" : h.co2 >= Math.round(thr * 0.8) ? "co2-bar-warn" : "co2-bar-ok";
-          const tShort = (h.t || "").slice(11, 16);
-          return `<div class="lr-chart-col" title="${esc(tShort)} — ${h.co2} ppm">
-            <div class="lr-chart-bar ${bCls}" style="height:${pct}%"></div>
-          </div>`;
-        })
-        .join("");
-    } else {
-      chartWrap.classList.add("hidden");
-    }
+    renderAranetChart();
 
     const devList = $("#aranet-devices-list");
     const devs = data.devices || [];
     if (!devs.length) {
-      devList.innerHTML = `<p class="muted small">No Aranet4 sensors detected nearby yet. Make sure Bluetooth is enabled and click <strong>Scan Bluetooth</strong>.</p>`;
+      devList.innerHTML = `<p class="muted small">No Aranet4 sensors detected nearby yet. Make sure Bluetooth is enabled and click <strong>⟳ Refresh Now</strong>.</p>`;
     } else {
       devList.innerHTML = devs
         .map(
@@ -1242,11 +1355,22 @@
     }
   }
 
+  $$("button[data-aranet-metric]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      aranetChartMetric = btn.dataset.aranetMetric;
+      $$("button[data-aranet-metric]").forEach((b) => {
+        b.classList.toggle("btn-primary", b === btn);
+        b.classList.toggle("btn-ghost", b !== btn);
+      });
+      renderAranetChart();
+    });
+  });
+
   async function loadAranet(scanNow = false) {
     const btn = $("#btn-aranet-scan");
     if (scanNow && btn) {
       btn.disabled = true;
-      btn.textContent = "Scanning BLE…";
+      btn.textContent = "Refreshing…";
     }
     try {
       const data = await api(scanNow ? "/api/aranet/status?scan=1" : "/api/aranet/status");
@@ -1263,7 +1387,7 @@
     } finally {
       if (scanNow && btn) {
         btn.disabled = false;
-        btn.textContent = "🔍 Scan Bluetooth";
+        btn.textContent = "⟳ Refresh Now";
       }
     }
   }
