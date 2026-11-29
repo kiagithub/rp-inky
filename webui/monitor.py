@@ -10,6 +10,7 @@ import socket
 import subprocess
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from contextlib import suppress
@@ -188,6 +189,13 @@ def send_notifications(notif_cfg: dict[str, Any], title: str, message: str) -> l
             req = urllib.request.Request(tg_url, data=payload, method="POST")
             with urllib.request.urlopen(req, timeout=8) as resp:
                 resp.read()
+        except urllib.error.HTTPError as exc:
+            detail = str(exc)
+            with suppress(Exception):
+                body = json.loads(exc.read().decode("utf-8", errors="replace"))
+                if isinstance(body, dict) and body.get("description"):
+                    detail = f"HTTP {exc.code}: {body['description']}"
+            errors.append(f"Telegram: {detail}")
         except Exception as exc:
             errors.append(f"Telegram: {exc}")
 

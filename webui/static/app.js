@@ -561,6 +561,14 @@
   });
 
   // -------------------- Tab 3: Watchdog & Uptime --------------------
+  let notifFormDirty = false;
+  $("#notif-form").addEventListener("input", () => {
+    notifFormDirty = true;
+  });
+  $("#notif-form").addEventListener("change", () => {
+    notifFormDirty = true;
+  });
+
   $("#mon-type").addEventListener("change", () => {
     $("#mon-port-wrap").classList.toggle("hidden", $("#mon-type").value !== "tcp");
   });
@@ -631,26 +639,30 @@
     }
 
     const n = snap.notifications || {};
-    if (n.ntfy) {
-      $("#ntfy-enabled").checked = !!n.ntfy.enabled;
-      $("#ntfy-server").value = n.ntfy.server || "https://ntfy.sh";
-      $("#ntfy-topic").value = n.ntfy.topic || "";
-    }
-    if (n.telegram) {
-      $("#tg-enabled").checked = !!n.telegram.enabled;
-      $("#tg-chat").value = n.telegram.chat_id || "";
-      $("#tg-token").placeholder = n.telegram.bot_token_masked
-        ? `Saved (${n.telegram.bot_token_masked})`
-        : "Bot Token";
-    }
-    if (n.pushover) {
-      $("#po-enabled").checked = !!n.pushover.enabled;
-      $("#po-user").value = n.pushover.user_key || "";
-      $("#po-token").placeholder = n.pushover.app_token_masked ? "Saved (***)" : "App Token";
-    }
-    if (n.webhook) {
-      $("#wh-enabled").checked = !!n.webhook.enabled;
-      $("#wh-url").value = n.webhook.url || "";
+    const notifForm = $("#notif-form");
+    const editingNotif = notifFormDirty || (notifForm && notifForm.contains(document.activeElement));
+    if (!editingNotif) {
+      if (n.ntfy) {
+        $("#ntfy-enabled").checked = !!n.ntfy.enabled;
+        $("#ntfy-server").value = n.ntfy.server || "https://ntfy.sh";
+        $("#ntfy-topic").value = n.ntfy.topic || "";
+      }
+      if (n.telegram) {
+        $("#tg-enabled").checked = !!n.telegram.enabled;
+        $("#tg-chat").value = n.telegram.chat_id || "";
+        $("#tg-token").placeholder = n.telegram.bot_token_masked
+          ? `Saved (${n.telegram.bot_token_masked})`
+          : "Bot Token";
+      }
+      if (n.pushover) {
+        $("#po-enabled").checked = !!n.pushover.enabled;
+        $("#po-user").value = n.pushover.user_key || "";
+        $("#po-token").placeholder = n.pushover.app_token_masked ? "Saved (***)" : "App Token";
+      }
+      if (n.webhook) {
+        $("#wh-enabled").checked = !!n.webhook.enabled;
+        $("#wh-url").value = n.webhook.url || "";
+      }
     }
   }
 
@@ -720,6 +732,7 @@
       });
       $("#tg-token").value = "";
       $("#po-token").value = "";
+      notifFormDirty = false;
       showToast("Saved push notification settings!");
       loadMonitor();
     } catch (err) {
