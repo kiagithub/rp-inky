@@ -20,6 +20,13 @@
     return d.innerHTML;
   }
 
+  let inFlightRequests = 0;
+  function setLoadingDelta(delta) {
+    inFlightRequests = Math.max(0, inFlightRequests + delta);
+    const bar = $("#top-loading-bar");
+    if (bar) bar.classList.toggle("hidden", inFlightRequests === 0);
+  }
+
   async function api(path, opts = {}) {
     const headers = Object.assign({ "X-Requested-With": "rp-inky" }, opts.headers || {});
     if (savedPin) headers["X-Pin"] = savedPin;
@@ -27,16 +34,21 @@
       headers["Content-Type"] = "application/json";
       opts.body = JSON.stringify(opts.json);
     }
-    const resp = await fetch(path, Object.assign({}, opts, { headers }));
-    if (resp.status === 401) {
-      $("#pin-modal").classList.remove("hidden");
-      throw new Error("PIN required");
+    setLoadingDelta(1);
+    try {
+      const resp = await fetch(path, Object.assign({}, opts, { headers }));
+      if (resp.status === 401) {
+        $("#pin-modal").classList.remove("hidden");
+        throw new Error("PIN required");
+      }
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        throw new Error(data.error || `HTTP ${resp.status}`);
+      }
+      return data;
+    } finally {
+      setLoadingDelta(-1);
     }
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) {
-      throw new Error(data.error || `HTTP ${resp.status}`);
-    }
-    return data;
   }
 
   // -------------------- Tabs & Auth --------------------
@@ -2280,7 +2292,15 @@
     try {
       const ok = await checkAuthState();
       if (!ok) return;
-      await Promise.all([loadGallery(), loadVpnStatus(), loadMonitor(), loadSystemHealth()]);
+      await Promise.all([
+        loadGallery(),
+        loadVpnStatus(),
+        loadMonitor(),
+        loadSystemHealth(),
+        loadAranet(false).catch(() => {}),
+        loadGovee(false).catch(() => {}),
+        loadLitterRobot(false).catch(() => {}),
+      ]);
     } catch (_err) {
       // Handled by api()
     }
@@ -2293,6 +2313,15 @@
     loadSystemHealth().catch(() => {});
     if (activeTab === "network") {
       loadNetwork(false).catch(() => {});
+    }
+    if (activeTab === "aranet") {
+      loadAranet(false).catch(() => {});
+    }
+    if (activeTab === "govee") {
+      loadGovee(false).catch(() => {});
+    }
+    if (activeTab === "litterrobot") {
+      loadLitterRobot(false).catch(() => {});
     }
   }, 10000);
 })();

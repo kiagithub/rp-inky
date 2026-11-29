@@ -172,13 +172,31 @@ class AranetMonitor:
         self._get_cfg = webui_config_getter
         self._update_local = local_config_updater
         self._history_path = Path(state_dir).expanduser().resolve() / "aranet_history.json"
+        self._last_path = Path(state_dir).expanduser().resolve() / "aranet_last.json"
         self._lock = threading.Lock()
+        self._refreshing = False
         self._last_devices: list[dict[str, Any]] = []
         self._last_reading: Optional[dict[str, Any]] = None
         self._last_scan_mono: float = 0.0
         self._last_error: str = ""
         self._co2_alerting: bool = False
         self._history: list[dict[str, Any]] = self._load_history()
+        self._load_last_snapshot()
+
+    def _load_last_snapshot(self) -> None:
+        raw = vm.read_json(self._last_path, {})
+        if isinstance(raw, dict):
+            if isinstance(raw.get("reading"), dict):
+                self._last_reading = raw["reading"]
+            if isinstance(raw.get("devices"), list):
+                self._last_devices = raw["devices"]
+
+    def _save_last_snapshot(self) -> None:
+        with self._lock:
+            payload = {"reading": self._last_reading, "devices": self._last_devices}
+        with suppress(OSError):
+            self._last_path.parent.mkdir(parents=True, exist_ok=True)
+            vm.write_json_atomic(self._last_path, payload, mode=0o600)
 
     def _cfg(self) -> dict[str, Any]:
         raw = self._get_cfg().get("aranet")
@@ -259,6 +277,7 @@ class AranetMonitor:
                         history_dirty = True
             if history_dirty:
                 self._save_history()
+            self._save_last_snapshot()
         except Exception as exc:
             LOG.warning("Aranet4 BLE scan failed: %s", exc)
             with self._lock:
@@ -266,14 +285,30 @@ class AranetMonitor:
 
         return self._build_snapshot()
 
+    def _trigger_bg_scan(self) -> None:
+        with self._lock:
+            if self._refreshing:
+                return
+            self._refreshing = True
+
+        def _worker() -> None:
+            try:
+                self.scan(duration=4.0)
+            finally:
+                with self._lock:
+                    self._refreshing = False
+
+        threading.Thread(target=_worker, name="coco-aranet-bg", daemon=True).start()
+
     def get_status(self, force_scan: bool = False) -> dict[str, Any]:
-        """Return cached Aranet4 status or trigger a fresh BLE scan."""
+        """Return cached Aranet4 status immediately (stale-while-revalidate) unless force_scan=True."""
         if force_scan:
             return self.scan(duration=5.0)
         with self._lock:
-            stale = self._last_reading is None or (time.monotonic() - self._last_scan_mono) > 120.0
-        if stale and is_ble_installed():
-            return self.scan(duration=4.0)
+            has_data = self._last_reading is not None
+            stale = (time.monotonic() - self._last_scan_mono) > 90.0
+        if is_ble_installed() and (not has_data or stale):
+            self._trigger_bg_scan()
         return self._build_snapshot()
 
     def save_config(self, payload: dict[str, Any]) -> dict[str, Any]:

@@ -119,11 +119,24 @@ class GoveeMonitor:
         self._get_cfg = webui_config_getter
         self._update_local = local_config_updater
         self._history_path = Path(state_dir).expanduser().resolve() / "govee_history.json"
+        self._last_path = Path(state_dir).expanduser().resolve() / "govee_last.json"
         self._lock = threading.Lock()
+        self._refreshing = False
         self._cache: Optional[dict[str, Any]] = None
         self._cache_mono: float = 0.0
         self._alert_state: dict[str, dict[str, bool]] = {}
         self._history: list[dict[str, Any]] = self._load_history()
+        self._load_last_snapshot()
+
+    def _load_last_snapshot(self) -> None:
+        raw = vm.read_json(self._last_path, {})
+        if isinstance(raw, dict) and isinstance(raw.get("devices"), list):
+            self._cache = raw
+
+    def _save_last_snapshot(self, payload: dict[str, Any]) -> None:
+        with suppress(OSError):
+            self._last_path.parent.mkdir(parents=True, exist_ok=True)
+            vm.write_json_atomic(self._last_path, payload, mode=0o600)
 
     def _cfg(self) -> dict[str, Any]:
         raw = self._get_cfg().get("govee")
@@ -207,17 +220,49 @@ class GoveeMonitor:
             "history": hist,
         }
 
+    def _trigger_bg_refresh(self) -> None:
+        with self._lock:
+            if self._refreshing:
+                return
+            self._refreshing = True
+
+        def _worker() -> None:
+            try:
+                self.get_status(force=True)
+            finally:
+                with self._lock:
+                    self._refreshing = False
+
+        threading.Thread(target=_worker, name="coco-govee-bg", daemon=True).start()
+
     def get_status(self, force: bool = False) -> dict[str, Any]:
-        """Return Govee sensor readings (cached 60s unless force=True)."""
+        """Return Govee sensor readings immediately (stale-while-revalidate) unless force=True."""
         base = self._base_payload()
         if not base["configured"]:
             return base
 
-        with self._lock:
-            if not force and self._cache is not None and (time.monotonic() - self._cache_mono) < 60.0:
-                out = dict(self._cache)
-                out["history"] = list(self._history[-144:])
-                return out
+        if not force:
+            with self._lock:
+                cached = dict(self._cache) if self._cache is not None else None
+                stale = (time.monotonic() - self._cache_mono) >= 60.0
+            if cached is not None:
+                cached.update(
+                    {
+                        "configured": True,
+                        "api_key_masked": base["api_key_masked"],
+                        "temp_unit": base["temp_unit"],
+                        "alerts_enabled": base["alerts_enabled"],
+                        "temp_high_f": base["temp_high_f"],
+                        "temp_low_f": base["temp_low_f"],
+                        "humidity_high": base["humidity_high"],
+                        "history": base["history"],
+                    }
+                )
+                if stale:
+                    self._trigger_bg_refresh()
+                return cached
+            # First-ever load with no persisted cache yet: fetch in background if already running, or sync once
+            # Wait: synchronous on very first uncached load so initial setup sees data right away
 
         api_key = str(self._cfg().get("api_key") or "").strip()
         now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -245,6 +290,7 @@ class GoveeMonitor:
                 self._cache_mono = time.monotonic()
             if history_dirty:
                 self._save_history()
+            self._save_last_snapshot(base)
             return base
         except Exception as exc:
             LOG.warning("Govee API fetch failed: %s", exc)

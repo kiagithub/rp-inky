@@ -27,6 +27,23 @@ body {
   padding-bottom: 48px;
 }
 
+.top-loading-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  z-index: 100;
+  background: linear-gradient(90deg, transparent, #2dd4bf, #38bdf8, #f59e0b, transparent);
+  background-size: 200% 100%;
+  animation: cocoLoadSlide 1.1s linear infinite;
+}
+
+@keyframes cocoLoadSlide {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
 .topbar {
   display: flex;
   justify-content: space-between;

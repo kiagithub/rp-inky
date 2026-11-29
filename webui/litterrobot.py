@@ -231,11 +231,27 @@ class LitterRobotBridge:
         self._get_cfg = webui_config_getter
         self._update_local = local_config_updater
         self._weights_path = (Path(state_dir).expanduser().resolve() / "cat_weights.json") if state_dir else None
+        self._last_path = (Path(state_dir).expanduser().resolve() / "litterrobot_last.json") if state_dir else None
         self._lock = threading.Lock()
+        self._refreshing = False
         self._cache: Optional[dict[str, Any]] = None
         self._cache_mono: float = 0.0
         self._alert_state: dict[str, dict[str, bool]] = {}
         self._weight_readings: list[dict[str, Any]] = self._load_weights()
+        self._load_last_snapshot()
+
+    def _load_last_snapshot(self) -> None:
+        if self._last_path and self._last_path.is_file():
+            raw = vm.read_json(self._last_path, {})
+            if isinstance(raw, dict) and isinstance(raw.get("robots"), list):
+                self._cache = raw
+
+    def _save_last_snapshot(self, payload: dict[str, Any]) -> None:
+        if not self._last_path:
+            return
+        with suppress(OSError):
+            self._last_path.parent.mkdir(parents=True, exist_ok=True)
+            vm.write_json_atomic(self._last_path, payload, mode=0o600)
 
     def _load_weights(self) -> list[dict[str, Any]]:
         if self._weights_path and self._weights_path.is_file():
@@ -404,15 +420,38 @@ class LitterRobotBridge:
             with suppress(Exception):
                 await account.disconnect()
 
+    def _trigger_bg_refresh(self) -> None:
+        with self._lock:
+            if self._refreshing:
+                return
+            self._refreshing = True
+
+        def _worker() -> None:
+            try:
+                self.get_status(force=True)
+            finally:
+                with self._lock:
+                    self._refreshing = False
+
+        threading.Thread(target=_worker, name="coco-lr-bg", daemon=True).start()
+
     def get_status(self, force: bool = False) -> dict[str, Any]:
-        """Return Litter-Robot status (cached 45s unless force=True)."""
+        """Return Litter-Robot status immediately (stale-while-revalidate) unless force=True."""
         base = self._base_payload()
         if not base["installed"] or not base["configured"]:
             return base
 
-        with self._lock:
-            if not force and self._cache is not None and (time.monotonic() - self._cache_mono) < 45.0:
-                return dict(self._cache)
+        if not force:
+            with self._lock:
+                cached = dict(self._cache) if self._cache is not None else None
+                stale = (time.monotonic() - self._cache_mono) >= 60.0
+            if cached is not None:
+                cached["cat_weights"] = self.get_cat_weight_trends()
+                cached["alerts_enabled"] = base["alerts_enabled"]
+                cached["alert_drawer_pct"] = base["alert_drawer_pct"]
+                if stale:
+                    self._trigger_bg_refresh()
+                return cached
 
         lr = self._lr_cfg()
         username = str(lr.get("username") or "").strip()
@@ -427,6 +466,7 @@ class LitterRobotBridge:
             with self._lock:
                 self._cache = dict(base)
                 self._cache_mono = time.monotonic()
+            self._save_last_snapshot(base)
             return base
         except Exception as exc:
             LOG.warning("Litter-Robot cloud fetch failed: %s", exc)
