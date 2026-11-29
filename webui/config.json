@@ -21,7 +21,7 @@
       },
       {
         "id": "uk-vpn",
-        "name": "Surfshark UK VPN Tunnel",
+        "name": "Home-VPN Tunnel",
         "type": "vpn_tunnel",
         "host": "1.1.1.1",
         "builtin": true

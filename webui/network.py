@@ -803,7 +803,7 @@ class NetworkScanner:
         vpn_cfg = vm.load_vpn_config(self._vpn_config_path)
         wan_iface = str(vpn_cfg.get("wan_interface") or "eth0")
         ap_iface = str((vpn_cfg.get("hotspot") or {}).get("interface") or "wlan0")
-        ap_ssid = str((vpn_cfg.get("hotspot") or {}).get("ssid") or "UK-Frame-VPN")
+        ap_ssid = str((vpn_cfg.get("hotspot") or {}).get("ssid") or "Home-VPN")
         wg_iface = str((vpn_cfg.get("wireguard") or {}).get("interface") or "wg-vpn")
         ovpn_iface = str((vpn_cfg.get("openvpn") or {}).get("interface") or "tun-vpn")
         tun_iface = wg_iface if vm.interface_exists(wg_iface) else (ovpn_iface if vm.interface_exists(ovpn_iface) else "")

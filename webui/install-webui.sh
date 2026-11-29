@@ -30,7 +30,7 @@ usage() {
     cat <<EOF
 Usage: $0 [options]
 
-Installs the rp-inky Web Dashboard (Phone Photo Uploader + 1-Tap UK VPN Control
+Installs the COCO Home Automation Dashboard (Phone Photo Uploader + 1-Tap Multi-Country VPN Control
 + ISP/Smart-Home Uptime Watchdog + Wake-on-LAN) as a systemd service.
 
 Options:

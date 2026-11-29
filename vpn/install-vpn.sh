@@ -40,7 +40,7 @@ Installs WireGuard, OpenVPN, hostapd, dnsmasq, nftables, Raspberry Pi 4 500+ Mbp
 kernel sysctl tuning, the /usr/local/bin/rp-vpn CLI, and systemd boot services.
 
 Options:
-  --ssid NAME          Wi-Fi Hotspot SSID (default: RP-UK-VPN)
+  --ssid NAME          Wi-Fi Hotspot SSID (default: Home-VPN)
   --passphrase PASS    Wi-Fi WPA2 passphrase (8-63 chars)
   --country CODE       2-letter Wi-Fi regulatory country code (default: US, or GB)
   --band 5g|2.4g       Wi-Fi band (default: 5g for 802.11ac VHT80 speed)
@@ -254,7 +254,7 @@ else
         echo "Started rp-vpn-hotspot.service."
     else
         echo "Note: Hotspot passphrase not set yet. Set it with:"
-        echo "  sudo rp-vpn configure-hotspot --ssid \"RP-UK-VPN\" --passphrase \"your-strong-password\" --country US"
+        echo "  sudo rp-vpn configure-hotspot --ssid \"Home-VPN\" --passphrase \"your-strong-password\" --country US"
         echo "  sudo systemctl restart rp-vpn-hotspot.service"
     fi
 

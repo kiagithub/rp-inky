@@ -27,7 +27,7 @@ The Pi 4's **WireGuard tunnel + Gigabit Ethernet (`eth0`)** easily passes **500+
    Keep devices connected to your fast **main home Wi-Fi 6/6E router** (or Ethernet switch) and simply set that device's manual network settings to:
    - **Router / Gateway**: `<Pi's eth0 LAN IP>` (shown in `sudo rp-vpn status`)
    - **DNS**: `<Pi's eth0 LAN IP>`
-   Traffic enters and exits `eth0` at full Gigabit speed (**500+ Mbps**) through the exact same UK VPN tunnel and leak-proof kill-switch, while your Pi's `wlan0` Wi-Fi Hotspot (`RP-UK-VPN`) stays active at the same time for guests/phones/IoT!
+   Traffic enters and exits `eth0` at full Gigabit speed (**500+ Mbps**) through the exact same VPN tunnel and leak-proof kill-switch, while your Pi's `wlan0` Wi-Fi Hotspot (`Home-VPN`) stays active at the same time for guests/phones/IoT!
 2. **500 Mbps Dedicated Wi-Fi Hotspot (USB 3.0 Adapter)**:
    Plug a Linux in-kernel **USB 3.0 Wi-Fi 6 / AC1300 AP adapter** (such as MediaTek `MT7921AU` or `MT7612U`) into one of the Pi 4's **blue USB 3.0 ports**, then point the hotspot at `wlan1`:
    ```bash
@@ -36,7 +36,7 @@ The Pi 4's **WireGuard tunnel + Gigabit Ethernet (`eth0`)** easily passes **500+
 
 ---
 
-## 1. Download Multiple Surfshark UK Configs
+## 1. Download Multi-Country WireGuard / OpenVPN Configs
 
 For 500 Mbps speed and multi-server UK redundancy, download **3–4 UK WireGuard `.conf` files** (plus optional `.ovpn` backups or other countries):
 
@@ -66,7 +66,7 @@ ssh pi@raspberrypi.local
 cd ~/rp-inky
 
 ./vpn/install-vpn.sh \
-  --ssid "RP-UK-VPN" \
+  --ssid "Home-VPN" \
   --passphrase "ChooseAStrongPassword" \
   --country US \
   --import ~/surfshark-configs/
@@ -152,7 +152,7 @@ Tracked defaults live in [vpn/config.json](config.json). Put personal overrides 
 
 ## 6. Troubleshooting
 
-* **`sudo rp-vpn benchmark` shows 450–500 Mbps on `wg-vpn`, but my phone on `RP-UK-VPN` gets ~130 Mbps**:
+* **`sudo rp-vpn benchmark` shows 450–500 Mbps on `wg-vpn`, but my phone on `Home-VPN` gets ~130 Mbps**:
   - The tunnel is running at full speed; you are hitting the Pi 4 onboard `wlan0` SDIO bus ceiling. Point high-bandwidth devices on your main Wi-Fi 6 router to the Pi's `eth0` IP as Gateway & DNS, or add a USB 3.0 Wi-Fi 6 AP dongle (`wlan1`).
 * **`wg-vpn` speed is below 250 Mbps on `sudo rp-vpn benchmark`**:
   - Verify `rp-vpn status` shows `(wireguard, ...)` and not `(openvpn, ...)`.

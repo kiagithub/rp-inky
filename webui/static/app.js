@@ -1155,7 +1155,7 @@
     const hsList = $("#net-hotspot-list");
     hsList.innerHTML = hotspotDevs.length
       ? hotspotDevs.map(renderDeviceRow).join("")
-      : `<p class="muted small">No devices currently connected to <strong>${esc(sum.hotspot_ssid || "UK-Frame-VPN")}</strong>.</p>`;
+      : `<p class="muted small">No devices currently connected to <strong>${esc(sum.hotspot_ssid || "Home-VPN")}</strong>.</p>`;
 
     const lanList = $("#net-lan-list");
     lanList.innerHTML = lanDevs.length

@@ -23,7 +23,7 @@ A lightweight, zero-bloat web control panel (`http://<pi-ip>:8080`) for Raspberr
    - **Wi-Fi Hotspot Name & Password**: Rename your 5 GHz VPN Wi-Fi network (SSID) and set or change its WPA2 password right from the browser.
 
 4. **Home Network & VPN Hotspot Scanner (`🌐 Network`)**
-   - **VPN Hotspot Clients (`wlan0`)**: Shows every device connected to `UK-Frame-VPN` with **live download/upload speed (Kbps/Mbps)**, **total session data (↓ / ↑)**, **Wi-Fi signal strength (dBm)**, and connected duration.
+   - **VPN Hotspot Clients (`wlan0`)**: Shows every device connected to `Home-VPN` with **live download/upload speed (Kbps/Mbps)**, **total session data (↓ / ↑)**, **Wi-Fi signal strength (dBm)**, and connected duration.
    - **Home Router LAN Devices (`eth0`)**: 1-tap **Scan Whole Network** runs a fast non-root Layer-2 ARP sweep across your subnet to discover active TVs, smart plugs, phones, speakers, and computers (even devices that drop ICMP ping). *(Note: per-device bandwidth is only visible for traffic routed through the Pi; devices talking directly to your main router are honestly marked `Bandwidth N/A from Pi`.)*
    - **Readable Names & Device Icons**: Combines mDNS/Bonjour (`avahi-browse`), DHCP leases, reverse DNS, and IEEE OUI MAC vendor lookup (`ieee-data` + built-in consumer smart-home table) to auto-label devices (`📺 TV`, `🔌 Smart Plug`, `📱 Phone`, `💻 Computer`, `🔊 Speaker`, `📷 Camera`, etc.), flags randomized **Private MAC** phones, and lets you save custom **Rename / Type** tags per MAC.
    - **New-Device & Unknown-Device Alerts**: Automatically baselines existing devices on first run, flags brand-new unknown MAC addresses with an amber **`NEW`** badge + **`✓ Trust`** button, and sends a phone push alert via your Watchdog notification channel (toggleable via **🔔 Alert on New Devices**).
@@ -40,7 +40,7 @@ A lightweight, zero-bloat web control panel (`http://<pi-ip>:8080`) for Raspberr
    - Automatic **Watchdog push alerts** when the waste drawer reaches your threshold (default 85%) or the robot goes offline.
 
 6. **ISP, VPN & Smart-Home Uptime Watchdog (`📡 Watchdog`)**
-   - Built-in 60-second probes for **Home ISP Uplink (`eth0`)**, **Surfshark UK VPN Tunnel (`wg-vpn`)**, and **Pi System Health**, plus custom **ICMP Ping**, **HTTP/HTTPS**, and **TCP Port** monitors for your NAS, router, Plex, or smart-home devices.
+   - Built-in 60-second probes for **Home ISP Uplink (`eth0`)**, **Home-VPN Tunnel (`wg-vpn`)**, and **Pi System Health**, plus custom **ICMP Ping**, **HTTP/HTTPS**, and **TCP Port** monitors for your NAS, router, Plex, or smart-home devices.
    - Visual green/red heartbeat timelines, uptime percentages, and incident log (including new-device and thermal/disk incidents).
    - **Phone Push Alerts** via **ntfy.sh** (free iOS/Android push app, no account required), **Telegram Bot**, **Pushover**, or **Discord/Slack Webhooks**. If your home ISP drops, alerts are queued in memory and delivered as soon as WAN recovers.
 

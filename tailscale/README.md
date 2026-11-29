@@ -10,7 +10,7 @@ Runs **Tailscale** (~45 MB RAM, <1% CPU) cleanly alongside the **COCO Home Autom
 
 ## How It Coexists with `rp-vpn` & AdGuard Home
 - **`--accept-dns=false`**: Keeps Tailscale from overwriting `/etc/resolv.conf`, so AdGuard Home and `rp-vpn` continue resolving DNS normally.
-- **Separate Routing Table**: `rp-vpn` isolates `wlan0` (`UK-Frame-VPN`) traffic in routing table `52000`, while Tailscale uses its own `tailscale0` table (`52`) on the host — they do not conflict.
+- **Separate Routing Table**: `rp-vpn` isolates `wlan0` (`Home-VPN`) traffic in routing table `52000`, while Tailscale uses its own `tailscale0` table (`52`) on the host — they do not conflict.
 
 ---
 

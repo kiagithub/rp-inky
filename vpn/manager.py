@@ -312,8 +312,8 @@ def validate_vpn_config(config: dict[str, Any]) -> dict[str, Any]:
         config["hotspot"] = hotspot
     hotspot["enabled"] = bool(hotspot.get("enabled", True))
     hotspot["interface"] = _validate_iface(hotspot.get("interface"), "wlan0")
-    ssid = str(hotspot.get("ssid") or "RP-UK-VPN").replace("\n", "").replace("\r", "").strip()
-    hotspot["ssid"] = (ssid or "RP-UK-VPN")[:32]
+    ssid = str(hotspot.get("ssid") or "Home-VPN").replace("\n", "").replace("\r", "").strip()
+    hotspot["ssid"] = (ssid or "Home-VPN")[:32]
     hotspot["passphrase"] = str(hotspot.get("passphrase") or "").replace("\n", "").replace("\r", "")
     cc = str(hotspot.get("country_code") or "US").strip().upper()
     hotspot["country_code"] = cc if re.match(r"^[A-Z]{2}$", cc) else "US"
@@ -891,7 +891,7 @@ def build_hostapd_config(config: dict[str, Any]) -> str:
     if len(passphrase) < 8 or len(passphrase) > 63 or not passphrase.isprintable():
         raise ValueError(
             "Hotspot WPA2 passphrase must be 8 to 63 printable ASCII characters. "
-            "Set it with: sudo rp-vpn configure-hotspot --ssid \"RP-UK-VPN\" --passphrase \"your-password\""
+            "Set it with: sudo rp-vpn configure-hotspot --ssid \"Home-VPN\" --passphrase \"your-password\""
         )
 
     channel = int(hotspot["channel"])
@@ -2236,7 +2236,7 @@ def cmd_write_sysctl() -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="rp-vpn",
-        description="Always-on Surfshark UK VPN manager, multi-profile switcher and 5 GHz Wi-Fi hotspot",
+        description="Always-on multi-country Home-VPN manager, profile switcher and 5 GHz Wi-Fi hotspot",
     )
     parser.add_argument(
         "--config",

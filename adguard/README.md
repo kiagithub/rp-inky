@@ -2,10 +2,10 @@
 
 Runs official **AdGuard Home** (~80 MB RAM, <1% CPU) cleanly alongside the **COCO Home Automation Dashboard** (`:8080`) and Multi-Country VPN Hotspot.
 
-## How It Coexists with Surfshark UK VPN (`rp-vpn`)
+## How It Coexists with Home-VPN (`rp-vpn`)
 
 - **Home LAN (`eth0`, e.g. `192.168.86.30:53`)**: The installer sets `"local_dns_blocker": true` in `vpn/config.local.json`, telling `rp-vpn`'s `nftables` ruleset to let LAN DNS queries hit **AdGuard Home** on port 53 for whole-home ad blocking and per-device query logs.
-- **UK VPN Hotspot (`wlan0` / `UK-Frame-VPN`)**: Continues forwarding DNS strictly inside the Surfshark UK tunnel so UK streaming apps (BBC iPlayer, ITVX, Channel 4) stay 100% leak-free.
+- **VPN Hotspot (`wlan0` / `Home-VPN`)**: Continues forwarding DNS strictly inside the VPN tunnel so streaming apps stay 100% leak-free.
 - **Zero Port Conflicts**: AdGuard Home's web UI stays on port **`:3000`** (`http://192.168.86.30:3000`), while `rp-inky` Web Hub stays on **`:8080`**.
 
 ---

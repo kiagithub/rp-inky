@@ -3,8 +3,8 @@
 #
 # - Installs official AdGuard Home into /opt/AdGuardHome as systemd service AdGuardHome.service
 # - Frees port 53 if systemd-resolved stub listener is holding it
-# - Enables vpn.local_dns_blocker=true so eth0:53 reaches AdGuard Home while wlan0 (UK-Frame-VPN)
-#   continues using leak-proof Surfshark UK DNS for UK streaming
+# - Enables vpn.local_dns_blocker=true so eth0:53 reaches AdGuard Home while wlan0 (Home-VPN)
+#   continues using leak-proof VPN DNS inside the tunnel
 # - Keeps AdGuard Home Web UI on port 3000 so it never conflicts with rp-inky Web Hub on :8080
 set -euo pipefail
 
@@ -119,8 +119,8 @@ AdGuard Home installed and running!
 3. Point your devices or main router's DNS to:
      ${LAN_IP:-192.168.86.30}
 
-   (Your UK-Frame-VPN hotspot continues using Surfshark UK DNS so UK
-    streaming apps remain 100% leak-free.)
+   (Your Home-VPN hotspot continues using VPN tunnel DNS so streaming
+    apps remain 100% leak-free.)
 
 Useful commands:
   sudo systemctl status AdGuardHome

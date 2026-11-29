@@ -302,7 +302,7 @@ def make_target_id(name: str) -> str:
 
 
 class UptimeMonitor:
-    """Periodic health monitor for ISP WAN, Surfshark UK VPN, and LAN/HTTP targets."""
+    """Periodic health monitor for ISP WAN, Home-VPN, and LAN/HTTP targets."""
 
     def __init__(
         self,

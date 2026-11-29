@@ -66,7 +66,7 @@ DEFAULT_WEBUI_CONFIG: dict[str, Any] = {
             },
             {
                 "id": "uk-vpn",
-                "name": "VPN Tunnel",
+                "name": "Home-VPN Tunnel",
                 "type": "vpn_tunnel",
                 "host": "1.1.1.1",
                 "builtin": True,
