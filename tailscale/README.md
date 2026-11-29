@@ -37,3 +37,15 @@ During installation, Tailscale will print a login URL (`https://login.tailscale.
    - **`http://<pi-tailscale-ip>:8080`** (or `http://192.168.86.30:8080` once subnet routes are approved) → **rp-inky Web Hub**
    - **`http://<pi-tailscale-ip>:3000`** → **AdGuard Home**
 3. You'll also see a live **Tailscale** card (Tailscale IP, MagicDNS name, and online peers) inside the **🌐 Network** tab of the Web Hub.
+
+---
+
+## 4. Enable Trusted HTTPS + Dashboard PIN (Recommended!)
+
+Instead of typing `:8080` over plain HTTP, run the included helper to enable **Tailscale Serve** (automatic Let's Encrypt HTTPS certificate private to your Tailnet) and set a **Dashboard PIN** (with `HttpOnly; SameSite=Strict` session cookies and 5-attempt brute-force lockout):
+
+```bash
+./tailscale/enable-remote-https.sh --pin 2468
+```
+
+This gives you a clean, private HTTPS URL (e.g. `https://raspberrypi.tailXXXX.ts.net`) that works from anywhere on cellular or Wi-Fi whenever Tailscale is turned on on your phone or Mac — with **zero ports opened on your router**.

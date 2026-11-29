@@ -3,17 +3,21 @@
 
 import argparse
 import copy
+import hashlib
 import hmac
 import json
 import logging
 import mimetypes
 import re
+import secrets
 import signal
 import sys
 import threading
+import time
 import urllib.parse
 from contextlib import suppress
 from http import HTTPStatus
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Optional
@@ -233,6 +237,36 @@ class AppContext:
         self.monitor.network_scanner = self.network
         self.monitor.litterrobot_bridge = self.litterrobot
         self.monitor.aranet_monitor = self.aranet
+        self._session_secret = secrets.token_bytes(32)
+        self._auth_lock = threading.Lock()
+        self._auth_failures: dict[str, list[float]] = {}
+
+    def make_session_token(self, pin: str) -> str:
+        return hmac.new(self._session_secret, pin.encode("utf-8"), hashlib.sha256).hexdigest()
+
+    def verify_session_token(self, token: str, pin: str) -> bool:
+        if not token or not pin:
+            return False
+        expected = self.make_session_token(pin)
+        return hmac.compare_digest(token.strip(), expected)
+
+    def is_auth_rate_limited(self, client_ip: str, window_sec: float = 300.0, max_attempts: int = 5) -> bool:
+        now = time.monotonic()
+        with self._auth_lock:
+            recent = [t for t in self._auth_failures.get(client_ip, []) if (now - t) < window_sec]
+            self._auth_failures[client_ip] = recent
+            return len(recent) >= max_attempts
+
+    def record_auth_failure(self, client_ip: str) -> None:
+        now = time.monotonic()
+        with self._auth_lock:
+            recent = [t for t in self._auth_failures.get(client_ip, []) if (now - t) < 300.0]
+            recent.append(now)
+            self._auth_failures[client_ip] = recent
+
+    def clear_auth_failures(self, client_ip: str) -> None:
+        with self._auth_lock:
+            self._auth_failures.pop(client_ip, None)
 
     def _on_new_network_devices(self, devices: list[dict[str, Any]]) -> None:
         """Push a Watchdog alert when brand-new unknown device(s) join the Wi-Fi or VPN hotspot."""
@@ -272,12 +306,25 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args: Any) -> None:
         LOG.debug("%s - %s", self.address_string(), fmt % args)
 
-    def _send_json(self, payload: Any, status: int = HTTPStatus.OK) -> None:
+    def _send_security_headers(self) -> None:
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "same-origin")
+
+    def _send_json(
+        self,
+        payload: Any,
+        status: int = HTTPStatus.OK,
+        extra_headers: Optional[list[tuple[str, str]]] = None,
+    ) -> None:
         raw = json.dumps(payload).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
         self.send_header("Cache-Control", "no-store")
+        self._send_security_headers()
+        for k, v in extra_headers or []:
+            self.send_header(k, v)
         self.end_headers()
         self.wfile.write(raw)
 
@@ -286,16 +333,36 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", cache_control)
+        self._send_security_headers()
         self.end_headers()
         self.wfile.write(data)
 
-    def _check_auth(self) -> bool:
+    def _client_ip(self) -> str:
+        fwd = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+        return fwd or (self.client_address[0] if self.client_address else "unknown")
+
+    def _get_session_cookie(self) -> str:
+        raw_cookie = self.headers.get("Cookie") or ""
+        if not raw_cookie:
+            return ""
+        jar = SimpleCookie()
+        with suppress(Exception):
+            jar.load(raw_cookie)
+        morsel = jar.get("coco_session")
+        return morsel.value if morsel else ""
+
+    def _is_authenticated(self) -> bool:
         cfg = self.ctx.get_config()
         expected_pin = str(cfg.get("pin") or "").strip()
         if not expected_pin:
             return True
+        if self.ctx.verify_session_token(self._get_session_cookie(), expected_pin):
+            return True
         provided = (self.headers.get("X-Pin") or "").strip()
-        if hmac.compare_digest(provided, expected_pin):
+        return bool(provided and hmac.compare_digest(provided, expected_pin))
+
+    def _check_auth(self) -> bool:
+        if self._is_authenticated():
             return True
         self._send_json({"error": "PIN required", "auth_required": True}, status=HTTPStatus.UNAUTHORIZED)
         return False
@@ -344,7 +411,7 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
             if path == "/api/auth/check":
                 cfg = self.ctx.get_config()
                 has_pin = bool(str(cfg.get("pin") or "").strip())
-                self._send_json({"pin_enabled": has_pin})
+                self._send_json({"pin_enabled": has_pin, "authenticated": self._is_authenticated()})
                 return
 
             if not self._check_auth():
@@ -428,7 +495,45 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlsplit(self.path)
         path = parsed.path
 
-        if not self._check_auth() or not self._check_csrf():
+        if not self._check_csrf():
+            return
+
+        if path == "/api/auth/login":
+            try:
+                client_ip = self._client_ip()
+                if self.ctx.is_auth_rate_limited(client_ip):
+                    self._send_json(
+                        {"error": "Too many failed PIN attempts. Try again in 5 minutes."},
+                        status=HTTPStatus.TOO_MANY_REQUESTS,
+                    )
+                    return
+                body_json = self._read_json_body()
+                provided = str(body_json.get("pin") or "").strip()
+                expected = str(self.ctx.get_config().get("pin") or "").strip()
+                if not expected:
+                    self._send_json({"authenticated": True, "pin_enabled": False})
+                    return
+                if not hmac.compare_digest(provided, expected):
+                    self.ctx.record_auth_failure(client_ip)
+                    self._send_json({"error": "Incorrect PIN", "auth_required": True}, status=HTTPStatus.UNAUTHORIZED)
+                    return
+                self.ctx.clear_auth_failures(client_ip)
+                token = self.ctx.make_session_token(expected)
+                cookie = f"coco_session={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000"
+                self._send_json(
+                    {"authenticated": True, "pin_enabled": True},
+                    extra_headers=[("Set-Cookie", cookie)],
+                )
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+            return
+
+        if path == "/api/auth/logout":
+            cookie = "coco_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"
+            self._send_json({"authenticated": False}, extra_headers=[("Set-Cookie", cookie)])
+            return
+
+        if not self._check_auth():
             return
 
         try:

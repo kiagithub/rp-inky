@@ -840,6 +840,73 @@ def test_usb_directory_listing_and_traversal_protection(tmp_path):
         sh.list_usb_directory("../etc", mount_point=str(usb_root), require_mount=False)
 
 
+def test_pin_cookie_login_logout_and_bruteforce_lockout(tmp_path):
+    for sub in ("photoframe", "vpn", "webui"):
+        (tmp_path / sub).mkdir()
+    cfg_path = tmp_path / "webui" / "config.json"
+    cfg_path.write_text(json.dumps({"port": 8080, "pin": "2468"}), encoding="utf-8")
+    ctx = ws.AppContext(cfg_path)
+
+    # Unauthenticated request is rejected
+    code, _ = _dispatch_http(ctx, b"GET /api/photos HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+    assert code == 401
+
+    def _post_login(pin_val: str) -> tuple[int, bytes, bytes]:
+        payload = json.dumps({"pin": pin_val}).encode()
+        raw_req = (
+            b"POST /api/auth/login HTTP/1.1\r\n"
+            b"Host: localhost\r\n"
+            b"Content-Type: application/json\r\n"
+            b"X-Requested-With: rp-inky\r\n"
+            + f"Content-Length: {len(payload)}\r\n\r\n".encode()
+            + payload
+        )
+
+        class DummyServer:
+            app_context = ctx
+
+        out_buf = io.BytesIO()
+
+        class MemSock:
+            def __init__(self, d):
+                self._in = io.BytesIO(d)
+
+            def makefile(self, mode, *_a, **_kw):
+                return self._in if "r" in mode else out_buf
+
+            def sendall(self, d):
+                out_buf.write(d)
+
+        ws.DashboardRequestHandler(MemSock(raw_req), ("10.0.0.5", 12345), DummyServer())  # type: ignore[arg-type]
+        head, _, body = out_buf.getvalue().partition(b"\r\n\r\n")
+        return int(head.splitlines()[0].decode().split()[1]), head, body
+
+    # 5 wrong PINs trigger 429 rate-limit on the 6th attempt
+    for _ in range(5):
+        c, _, _ = _post_login("0000")
+        assert c == 401
+    c6, _, _ = _post_login("2468")
+    assert c6 == 429
+
+    # Fresh IP logs in with correct PIN and gets HttpOnly session cookie
+    ctx.clear_auth_failures("10.0.0.5")
+    c_ok, head, _ = _post_login("2468")
+    assert c_ok == 200
+    assert b"Set-Cookie: coco_session=" in head
+    assert b"HttpOnly" in head
+    assert b"SameSite=Strict" in head
+
+    # Extract cookie and verify GET /api/photos works without X-Pin header (enables <img> & downloads!)
+    cookie_line = next(line for line in head.decode().splitlines() if line.startswith("Set-Cookie:"))
+    cookie_val = cookie_line.split("Set-Cookie:", 1)[1].strip().split(";")[0]
+    code_cookie, _ = _dispatch_http(
+        ctx,
+        f"GET /api/photos HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie_val}\r\nConnection: close\r\n\r\n".encode(),
+    )
+    assert code_cookie == 200
+
+
+
 
 
 

@@ -59,11 +59,71 @@
 
   $("#pin-form").addEventListener("submit", async (e) => {
     e.preventDefault();
-    savedPin = $("#pin-input").value.trim();
-    localStorage.setItem("rp_inky_pin", savedPin);
-    $("#pin-modal").classList.add("hidden");
-    refreshAll();
+    const entered = $("#pin-input").value.trim();
+    try {
+      const resp = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Requested-With": "rp-inky" },
+        body: JSON.stringify({ pin: entered }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        showToast(data.error || "Incorrect PIN", true);
+        $("#pin-input").select();
+        return;
+      }
+      savedPin = entered;
+      localStorage.setItem("rp_inky_pin", savedPin);
+      $("#pin-input").value = "";
+      $("#pin-modal").classList.add("hidden");
+      $("#btn-lock-dash").classList.toggle("hidden", !data.pin_enabled);
+      refreshAll();
+    } catch (err) {
+      showToast(err.message, true);
+    }
   });
+
+  $("#btn-lock-dash").addEventListener("click", async () => {
+    try {
+      await api("/api/auth/logout", { method: "POST", json: {} });
+    } catch (_err) {
+      // Ignore
+    }
+    savedPin = "";
+    localStorage.removeItem("rp_inky_pin");
+    $("#pin-modal").classList.remove("hidden");
+    $("#pin-input").focus();
+  });
+
+  async function checkAuthState() {
+    try {
+      const resp = await fetch("/api/auth/check");
+      const info = await resp.json();
+      if (info.pin_enabled) {
+        $("#btn-lock-dash").classList.remove("hidden");
+        if (!info.authenticated && savedPin) {
+          // Silently establish HttpOnly session cookie if user has saved PIN
+          const loginResp = await fetch("/api/auth/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Requested-With": "rp-inky" },
+            body: JSON.stringify({ pin: savedPin }),
+          });
+          if (!loginResp.ok) {
+            savedPin = "";
+            localStorage.removeItem("rp_inky_pin");
+            $("#pin-modal").classList.remove("hidden");
+            return false;
+          }
+        } else if (!info.authenticated) {
+          $("#pin-modal").classList.remove("hidden");
+          return false;
+        }
+      }
+      return true;
+    } catch (_err) {
+      return true;
+    }
+  }
 
   // -------------------- Tab 1: Photos & Cropper --------------------
   function refreshPreviewImage(photoName = "", view = "") {
@@ -1779,6 +1839,8 @@
 
   async function refreshAll() {
     try {
+      const ok = await checkAuthState();
+      if (!ok) return;
       await Promise.all([loadGallery(), loadVpnStatus(), loadMonitor(), loadSystemHealth()]);
     } catch (_err) {
       // Handled by api()
