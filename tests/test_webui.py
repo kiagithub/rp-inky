@@ -906,6 +906,50 @@ def test_pin_cookie_login_logout_and_bruteforce_lockout(tmp_path):
     assert code_cookie == 200
 
 
+def test_govee_h5103_parser_endpoints_and_comfort_alerts(tmp_path, monkeypatch):
+    from webui import govee as wgov
+
+    meta = {"sku": "H5103", "device": "AA:BB:CC:DD:EE:FF:11:22", "deviceName": "Living Room H5103", "type": "devices.types.thermometer"}
+    state = {
+        "sku": "H5103",
+        "device": "AA:BB:CC:DD:EE:FF:11:22",
+        "capabilities": [
+            {"instance": "online", "state": {"value": True}},
+            {"instance": "sensorTemperature", "state": {"value": 84.2}},
+            {"instance": "sensorHumidity", "state": {"value": {"currentHumidity": 74.5}}},
+        ],
+    }
+    parsed = wgov.parse_govee_device_state(meta, state)
+    assert parsed["sku"] == "H5103"
+    assert parsed["temperature_f"] == 84.2
+    assert parsed["temperature_c"] == 29.0
+    assert parsed["humidity"] == 74.5
+    assert parsed["is_online"] is True
+
+    for sub in ("photoframe", "vpn", "webui"):
+        (tmp_path / sub).mkdir()
+    cfg_path = tmp_path / "webui" / "config.json"
+    cfg_path.write_text(
+        json.dumps({"port": 8080, "govee": {"api_key": "test-govee-key-123456", "temp_high_f": 82.0, "humidity_high": 70.0}}),
+        encoding="utf-8",
+    )
+    ctx = ws.AppContext(cfg_path)
+    monkeypatch.setattr(ctx.govee, "_fetch_all_sensors", lambda _key: [parsed])
+
+    code, body = _dispatch_http(ctx, b"GET /api/govee/status?refresh=1 HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+    assert code == 200
+    data = json.loads(body.decode("utf-8"))
+    assert data["devices"][0]["temperature_f"] == 84.2
+    assert "api_key" not in data
+
+    fired = []
+    ctx.govee.check_alerts(lambda *args: fired.append(args))
+    titles = [a[2] for a in fired]
+    assert any("High Temp" in t for t in titles)
+    assert any("High Humidity" in t for t in titles)
+
+
+
 
 
 

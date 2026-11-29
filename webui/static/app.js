@@ -51,6 +51,7 @@
       if (activeTab === "vpn") loadVpnStatus();
       if (activeTab === "network") loadNetwork(false);
       if (activeTab === "aranet") loadAranet(false);
+      if (activeTab === "govee") loadGovee(false);
       if (activeTab === "litterrobot") loadLitterRobot(false);
       if (activeTab === "monitor") loadMonitor();
       if (activeTab === "wol") loadWol();
@@ -1486,7 +1487,229 @@
     }
   });
 
-  // -------------------- Tab 5: Litter-Robot 4 --------------------
+  // -------------------- Tab 5: Govee H5103 Thermometer --------------------
+  let lastGoveeData = null;
+  let goveeChartMetric = "temp";
+
+  function renderGoveeChart() {
+    const chartEl = $("#govee-chart");
+    if (!chartEl || !lastGoveeData) return;
+    const hist = lastGoveeData.history || [];
+    const unit = lastGoveeData.temp_unit === "C" ? "C" : "F";
+    const points = hist
+      .map((h) => {
+        const val = goveeChartMetric === "temp" ? (unit === "C" ? h.temp_c : h.temp_f) : h.humidity;
+        return val != null ? { t: h.t, v: Number(val) } : null;
+      })
+      .filter(Boolean);
+
+    if (!points.length) {
+      chartEl.innerHTML = `<p class="muted small center-text" style="padding:18px 0">No readings logged yet — connect your Govee API key below and click <strong>⟳ Refresh Now</strong>.</p>`;
+      return;
+    }
+
+    const W = 640;
+    const H = 185;
+    const padL = 46;
+    const padR = 16;
+    const padT = 16;
+    const padB = 28;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+
+    const vals = points.map((p) => p.v);
+    let minV = Math.floor(Math.min(...vals) - 2);
+    let maxV = Math.ceil(Math.max(...vals) + 2);
+    if (goveeChartMetric === "humidity") {
+      minV = Math.max(0, minV);
+      maxV = Math.min(100, maxV);
+    }
+    if (maxV <= minV) maxV = minV + 5;
+
+    const xAt = (i) => (points.length === 1 ? padL + plotW / 2 : padL + (i / (points.length - 1)) * plotW);
+    const yAt = (v) => padT + plotH - ((v - minV) / (maxV - minV)) * plotH;
+    const color = goveeChartMetric === "temp" ? "#38bdf8" : "#2dd4bf";
+    const suffix = goveeChartMetric === "temp" ? `°${unit}` : "%";
+
+    const coords = points.map((p, i) => [xAt(i), yAt(p.v), p]);
+    const linePath = coords.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+    const areaPath =
+      coords.length >= 2
+        ? `${linePath} L${coords[coords.length - 1][0].toFixed(1)},${(padT + plotH).toFixed(1)} L${coords[0][0].toFixed(1)},${(padT + plotH).toFixed(1)} Z`
+        : "";
+
+    const gridSvg = [maxV, (minV + maxV) / 2, minV]
+      .map((tv) => {
+        const y = yAt(tv).toFixed(1);
+        return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#263554" stroke-dasharray="3,4" stroke-width="1"/>
+                <text x="${padL - 6}" y="${(Number(y) + 4).toFixed(1)}" text-anchor="end" fill="#94a3b8" font-size="11">${tv.toFixed(1)}</text>`;
+      })
+      .join("");
+
+    const dotsSvg = coords
+      .map(
+        ([x, y, p]) =>
+          `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${points.length > 30 ? 2.5 : 4}" fill="${color}"><title>${esc(formatLocalShortTime(p.t))} — ${p.v}${suffix}</title></circle>`
+      )
+      .join("");
+
+    const firstLbl = formatLocalShortTime(points[0].t);
+    const lastLbl = points.length >= 2 ? formatLocalShortTime(points[points.length - 1].t) : "";
+
+    chartEl.innerHTML = `
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Govee H5103 trend chart">
+        <defs>
+          <linearGradient id="goveeAreaGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${color}" stop-opacity="0.32"/>
+            <stop offset="100%" stop-color="${color}" stop-opacity="0.02"/>
+          </linearGradient>
+        </defs>
+        ${gridSvg}
+        ${areaPath ? `<path d="${areaPath}" fill="url(#goveeAreaGrad)"/>` : ""}
+        ${coords.length >= 2 ? `<path d="${linePath}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>` : ""}
+        ${dotsSvg}
+        <text x="${padL}" y="${H - 8}" fill="#94a3b8" font-size="11">${esc(firstLbl)}</text>
+        ${lastLbl ? `<text x="${W - padR}" y="${H - 8}" text-anchor="end" fill="#94a3b8" font-size="11">${esc(lastLbl)}</text>` : ""}
+      </svg>`;
+  }
+
+  function renderGovee(data) {
+    lastGoveeData = data;
+    const unit = data.temp_unit === "C" ? "C" : "F";
+    $("#govee-unit").value = unit;
+    $("#govee-high-f").value = String(data.temp_high_f ?? 82);
+    $("#govee-low-f").value = String(data.temp_low_f ?? 58);
+    $("#govee-hum-high").value = String(data.humidity_high ?? 70);
+    $("#govee-alerts-enabled").checked = data.alerts_enabled !== false;
+    $("#btn-govee-clear").classList.toggle("hidden", !data.configured);
+    $("#govee-api-key").placeholder = data.api_key_masked
+      ? `Saved (${data.api_key_masked}) — leave blank to keep`
+      : "Paste Govee API Key";
+
+    const meta = $("#govee-status-meta");
+    if (data.error) {
+      meta.textContent = `Error: ${data.error}`;
+    } else if (data.updated_at) {
+      meta.textContent = `Connected • Last synced: ${formatLocalShortTime(data.updated_at)}`;
+    } else if (!data.configured) {
+      meta.textContent = "Paste your Govee Developer API key below to connect your H5103 thermometer.";
+    }
+
+    const wrap = $("#govee-devices-wrap");
+    const devs = data.devices || [];
+    if (!data.configured) {
+      wrap.innerHTML = "";
+    } else if (!devs.length) {
+      wrap.innerHTML = `<div class="card"><p class="muted">${data.error ? esc(data.error) : "No Govee thermometer/hygrometer devices found on this API key."}</p></div>`;
+    } else {
+      wrap.innerHTML = devs
+        .map((d) => {
+          const tempVal = unit === "C" ? d.temperature_c : d.temperature_f;
+          const pillCls = d.is_online ? "pill-ok" : "pill-bad";
+          const pillTxt = d.is_online ? "ONLINE" : "OFFLINE";
+          const altUnit = unit === "C" ? (d.temperature_f != null ? `${d.temperature_f}°F` : "") : d.temperature_c != null ? `${d.temperature_c}°C` : "";
+          return `
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>🌡 ${esc(d.name)}</h2>
+                <p class="muted small">Model ${esc(d.sku || "H5103")} • ${esc(d.device)}${d.battery != null ? ` • Battery ${d.battery}%` : ""}</p>
+              </div>
+              <span class="pill ${pillCls}">${pillTxt}</span>
+            </div>
+            <div class="aranet-hero-grid" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));">
+              <div class="co2-main">
+                <span class="hero-kicker">Temperature</span>
+                <span class="co2-value temp-color">${tempVal != null ? esc(tempVal) : "—"}</span>
+                <span class="co2-unit">°${unit}${altUnit ? ` (${esc(altUnit)})` : ""}</span>
+              </div>
+              <div class="co2-main">
+                <span class="hero-kicker">Humidity</span>
+                <span class="co2-value hum-color">${d.humidity != null ? esc(d.humidity) : "—"}</span>
+                <span class="co2-unit">% RH</span>
+              </div>
+            </div>
+          </div>`;
+        })
+        .join("");
+    }
+    renderGoveeChart();
+  }
+
+  $$("button[data-govee-metric]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      goveeChartMetric = btn.dataset.goveeMetric;
+      $$("button[data-govee-metric]").forEach((b) => {
+        b.classList.toggle("btn-primary", b === btn);
+        b.classList.toggle("btn-ghost", b !== btn);
+      });
+      renderGoveeChart();
+    });
+  });
+
+  async function loadGovee(force = false) {
+    const btn = $("#btn-govee-refresh");
+    if (force && btn) {
+      btn.disabled = true;
+      btn.textContent = "Refreshing…";
+    }
+    try {
+      const data = await api(force ? "/api/govee/status?refresh=1" : "/api/govee/status");
+      renderGovee(data);
+      if (force) {
+        showToast(data.error ? data.error : "Refreshed Govee H5103 reading!", Boolean(data.error));
+      }
+    } catch (err) {
+      if (force) showToast(err.message, true);
+    } finally {
+      if (force && btn) {
+        btn.disabled = false;
+        btn.textContent = "⟳ Refresh Now";
+      }
+    }
+  }
+
+  $("#btn-govee-refresh").addEventListener("click", () => loadGovee(true));
+  $("#govee-config-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = $("#btn-govee-save");
+    btn.disabled = true;
+    btn.textContent = "Connecting…";
+    try {
+      const res = await api("/api/govee/config", {
+        method: "POST",
+        json: {
+          api_key: $("#govee-api-key").value.trim(),
+          temp_unit: $("#govee-unit").value,
+          temp_high_f: parseFloat($("#govee-high-f").value || "82"),
+          temp_low_f: parseFloat($("#govee-low-f").value || "58"),
+          humidity_high: parseFloat($("#govee-hum-high").value || "70"),
+          alerts_enabled: $("#govee-alerts-enabled").checked,
+        },
+      });
+      $("#govee-api-key").value = "";
+      renderGovee(res);
+      showToast(res.error ? `Saved (error: ${res.error})` : "Connected to Govee H5103!", Boolean(res.error));
+    } catch (err) {
+      showToast(err.message, true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Save & Connect";
+    }
+  });
+
+  $("#btn-govee-clear").addEventListener("click", async () => {
+    if (!confirm("Remove saved Govee API key?")) return;
+    try {
+      const res = await api("/api/govee/config", { method: "POST", json: { clear_key: true } });
+      renderGovee(res);
+      showToast("Removed Govee API key.");
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+
+  // -------------------- Tab 6: Litter-Robot 4 --------------------
   function renderLitterRobot(data) {
     const installBanner = $("#lr-install-banner");
     if (installBanner) installBanner.style.display = data.installed ? "none" : "block";

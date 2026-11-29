@@ -43,6 +43,7 @@
     <button class="tab" data-tab="vpn"><img src="/img/emoji/locked.png" class="tab-emoji" alt=""> VPN</button>
     <button class="tab" data-tab="network"><img src="/img/emoji/away.png" class="tab-emoji" alt=""> Network</button>
     <button class="tab" data-tab="aranet"><img src="/img/emoji/cozy.png" class="tab-emoji" alt=""> Air / CO₂</button>
+    <button class="tab" data-tab="govee"><img src="/img/emoji/cozy.png" class="tab-emoji" alt=""> Govee Temp</button>
     <button class="tab" data-tab="litterrobot"><img src="/img/emoji/night.png" class="tab-emoji" alt=""> Litter-Robot</button>
     <button class="tab" data-tab="monitor"><img src="/img/emoji/alert.png" class="tab-emoji" alt=""> Watchdog</button>
     <button class="tab" data-tab="wol"><img src="/img/emoji/lights.png" class="tab-emoji" alt=""> Wake-on-LAN</button>
@@ -432,7 +433,70 @@ sudo systemctl restart inky-webui</pre>
       </div>
     </section>
 
-    <!-- ==================== TAB 5: LITTER-ROBOT 4 ==================== -->
+    <!-- ==================== TAB 5: GOVEE H5103 THERMOMETER ==================== -->
+    <section id="tab-govee" class="tab-panel">
+      <div id="govee-devices-wrap" class="stack"></div>
+
+      <div class="card" id="govee-chart-card">
+        <div class="net-section-title">
+          <div class="btn-row wrap-row">
+            <h3 class="small muted">Govee H5103 Trend Chart</h3>
+            <button type="button" class="btn btn-primary btn-sm" data-govee-metric="temp">Temperature</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-govee-metric="humidity">Humidity</button>
+          </div>
+          <button id="btn-govee-refresh" class="btn btn-primary btn-sm" type="button">⟳ Refresh Now</button>
+        </div>
+        <div id="govee-chart" class="aranet-svg-wrap mt-xs"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2>Govee API &amp; Comfort Alerts</h2>
+            <p class="muted small" id="govee-status-meta">Enter your Govee Developer API key (saved locally in <code>config.local.json</code>, mode 0600).</p>
+          </div>
+        </div>
+        <form id="govee-config-form" class="stack-sm mt-xs">
+          <div class="row-inputs">
+            <div>
+              <label class="field-label">Govee API Key</label>
+              <input type="password" id="govee-api-key" placeholder="Paste Govee API Key (leave blank to keep saved)">
+            </div>
+            <div>
+              <label class="field-label">Display Unit</label>
+              <select id="govee-unit">
+                <option value="F">Fahrenheit (°F)</option>
+                <option value="C">Celsius (°C)</option>
+              </select>
+            </div>
+          </div>
+          <div class="row-inputs">
+            <div>
+              <label class="field-label">High Temp Alert (°F)</label>
+              <input type="number" id="govee-high-f" value="82" min="32" max="140" step="1">
+            </div>
+            <div>
+              <label class="field-label">Low Temp Alert (°F)</label>
+              <input type="number" id="govee-low-f" value="58" min="-20" max="100" step="1">
+            </div>
+            <div>
+              <label class="field-label">High Humidity Alert (%)</label>
+              <input type="number" id="govee-hum-high" value="70" min="20" max="100" step="1">
+            </div>
+          </div>
+          <label class="checkbox-row small">
+            <input type="checkbox" id="govee-alerts-enabled" checked>
+            <span>🔔 Send Watchdog push alert when temperature or humidity leaves comfort range</span>
+          </label>
+          <div class="btn-row wrap-row">
+            <button type="submit" id="btn-govee-save" class="btn btn-primary btn-sm">Save &amp; Connect</button>
+            <button type="button" id="btn-govee-clear" class="btn btn-ghost btn-sm hidden">Disconnect Key</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 6: LITTER-ROBOT 4 ==================== -->
     <section id="tab-litterrobot" class="tab-panel">
       <div class="card" id="lr-install-banner" style="display:none">
         <h2>Install <code>pylitterbot</code> on Your Raspberry Pi</h2>
@@ -685,6 +749,6 @@ sudo systemctl restart inky-webui</pre>
     </div>
   </div>
 
-  <script src="/app.js?v=15"></script>
+  <script src="/app.js?v=16"></script>
 </body>
 </html>

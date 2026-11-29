@@ -31,6 +31,7 @@ from photoframe import photoframe as pf  # noqa: E402
 from vpn import manager as vm  # noqa: E402
 from webui import adguard as wag  # noqa: E402
 from webui import aranet as war  # noqa: E402
+from webui import govee as wgov  # noqa: E402
 from webui import litterrobot as wlr  # noqa: E402
 from webui import monitor as wm  # noqa: E402
 from webui import network as wn  # noqa: E402
@@ -109,6 +110,14 @@ DEFAULT_WEBUI_CONFIG: dict[str, Any] = {
         "alerts_enabled": True,
         "co2_threshold_ppm": 1000,
         "temp_unit": "C",
+    },
+    "govee": {
+        "api_key": "",
+        "temp_unit": "F",
+        "alerts_enabled": True,
+        "temp_high_f": 82.0,
+        "temp_low_f": 58.0,
+        "humidity_high": 70.0,
     },
 }
 
@@ -234,9 +243,15 @@ class AppContext:
             local_config_updater=self.update_local_config,
             state_dir=cfg["_state_dir"],
         )
+        self.govee = wgov.GoveeMonitor(
+            webui_config_getter=self.get_config,
+            local_config_updater=self.update_local_config,
+            state_dir=cfg["_state_dir"],
+        )
         self.monitor.network_scanner = self.network
         self.monitor.litterrobot_bridge = self.litterrobot
         self.monitor.aranet_monitor = self.aranet
+        self.monitor.govee_monitor = self.govee
         self._session_secret = secrets.token_bytes(32)
         self._auth_lock = threading.Lock()
         self._auth_failures: dict[str, list[float]] = {}
@@ -465,6 +480,9 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
             elif path == "/api/aranet/status":
                 scan = (query.get("scan") or [""])[0] == "1"
                 self._send_json(self.ctx.aranet.get_status(force_scan=scan))
+            elif path == "/api/govee/status":
+                force = (query.get("refresh") or [""])[0] == "1"
+                self._send_json(self.ctx.govee.get_status(force=force))
             elif path == "/api/usb/files":
                 rel = (query.get("path") or [""])[0]
                 self._send_json(sh.list_usb_directory(rel))
@@ -710,6 +728,10 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
             elif path == "/api/aranet/config":
                 body_json = self._read_json_body()
                 self._send_json(self.ctx.aranet.save_config(body_json))
+
+            elif path == "/api/govee/config":
+                body_json = self._read_json_body()
+                self._send_json(self.ctx.govee.save_config(body_json))
 
             else:
                 self._send_json({"error": "Unknown endpoint"}, status=HTTPStatus.NOT_FOUND)

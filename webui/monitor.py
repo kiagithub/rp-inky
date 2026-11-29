@@ -310,9 +310,11 @@ class UptimeMonitor:
         self._last_net_scan = 0.0
         self._last_lr_check = 0.0
         self._last_aranet_check = 0.0
+        self._last_govee_check = 0.0
         self.network_scanner: Any = None
         self.litterrobot_bridge: Any = None
         self.aranet_monitor: Any = None
+        self.govee_monitor: Any = None
 
     def start(self) -> None:
         """Start the background periodic probing thread."""
@@ -356,6 +358,11 @@ class UptimeMonitor:
                 self._last_aranet_check = time.monotonic()
                 with suppress(Exception):
                     self.aranet_monitor.check_alerts(self.dispatch_external_alert)
+            # Background Govee H5103 check every 5 minutes
+            if self.govee_monitor is not None and (time.monotonic() - self._last_govee_check) >= 300.0:
+                self._last_govee_check = time.monotonic()
+                with suppress(Exception):
+                    self.govee_monitor.check_alerts(self.dispatch_external_alert)
             interval = max(15, int(mon_cfg.get("interval_seconds", 60)))
             self._wake_event.wait(interval)
             self._wake_event.clear()
