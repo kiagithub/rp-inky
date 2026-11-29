@@ -949,6 +949,64 @@ def test_govee_h5103_parser_endpoints_and_comfort_alerts(tmp_path, monkeypatch):
     assert any("High Humidity" in t for t in titles)
 
 
+def test_two_cat_weight_classification_gholi_heavier_coco_lighter():
+    from webui import litterrobot as wlr
+
+    readings = [
+        {"t": "2026-11-28T08:00:00+00:00", "w": 12.2},
+        {"t": "2026-11-28T09:00:00+00:00", "w": 8.6},
+        {"t": "2026-11-28T14:00:00+00:00", "w": 12.5},
+        {"t": "2026-11-28T18:00:00+00:00", "w": 8.9},
+        {"t": "2026-11-29T08:00:00+00:00", "w": 12.6},
+        {"t": "2026-11-29T10:00:00+00:00", "w": 8.8},
+    ]
+    res = wlr.classify_two_cat_weights(readings)
+    gholi = next(c for c in res["cats"] if c["name"] == "Gholi")
+    coco = next(c for c in res["cats"] if c["name"] == "Coco")
+
+    assert gholi["count"] == 3
+    assert coco["count"] == 3
+    assert gholi["latest"] == 12.6
+    assert coco["latest"] == 8.8
+    assert gholi["delta"] == pytest.approx(0.4, abs=0.01)
+    assert coco["delta"] == pytest.approx(0.2, abs=0.01)
+    assert gholi["avg"] > coco["avg"]
+
+
+def test_quiet_hours_digest_speed_history_and_usb_backup(tmp_path, monkeypatch):
+    from datetime import datetime
+
+    # 1. Quiet hours overnight wrap (23:00 -> 07:00)
+    assert wm.is_in_quiet_hours(datetime(2026, 11, 29, 23, 30), "23:00", "07:00") is True
+    assert wm.is_in_quiet_hours(datetime(2026, 11, 29, 3, 15), "23:00", "07:00") is True
+    assert wm.is_in_quiet_hours(datetime(2026, 11, 29, 10, 0), "23:00", "07:00") is False
+
+    # 2. Morning digest, speed history, and home_snapshot sync
+    for sub in ("photoframe", "vpn", "webui"):
+        (tmp_path / sub).mkdir()
+    cfg_path = tmp_path / "webui" / "config.json"
+    cfg_path.write_text(json.dumps({"port": 8080}), encoding="utf-8")
+    (tmp_path / "webui" / "config.local.json").write_text(json.dumps({"pin": ""}), encoding="utf-8")
+    ctx = ws.AppContext(cfg_path)
+
+    ctx.monitor.record_speed_sample(345.6, 140.2, "London, GB")
+    hist = ctx.monitor.get_speed_history()
+    assert len(hist["samples"]) == 1
+    assert hist["samples"][0]["wan_mbps"] == 345.6
+
+    title, msg = ctx.monitor.build_morning_digest()
+    assert "COCO Morning Digest" in title
+    assert "Pi Health:" in msg
+
+    # 3. Backup archive creation & rotation
+    backup_dir = tmp_path / "usb-backups"
+    b1 = sh.create_coco_backup(tmp_path, backup_dir=backup_dir, keep_last=2)
+    assert b1["filename"].startswith("coco-backup-")
+    assert b1["files_added"] >= 1
+    assert (backup_dir / b1["filename"]).is_file()
+
+
+
 
 
 

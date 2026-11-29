@@ -14,6 +14,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from contextlib import suppress
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional
 
@@ -24,6 +25,28 @@ LOG = logging.getLogger("webui.monitor")
 
 MAC_HEX_RE = re.compile(r"^[0-9A-F]{12}$")
 SLUG_ID_RE = re.compile(r"[^a-z0-9-]+")
+HHMM_RE = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
+
+
+def parse_hhmm(value: str) -> Optional[int]:
+    """Parse 'HH:MM' into minutes since midnight (0..1439)."""
+    m = HHMM_RE.match((value or "").strip())
+    if not m:
+        return None
+    return int(m.group(1)) * 60 + int(m.group(2))
+
+
+def is_in_quiet_hours(now_dt: Optional[datetime], start_str: str, end_str: str) -> bool:
+    """Return True if local time falls inside [start_str, end_str) (supports overnight spans like 23:00-07:00)."""
+    start_min = parse_hhmm(start_str)
+    end_min = parse_hhmm(end_str)
+    if start_min is None or end_min is None or start_min == end_min:
+        return False
+    ref = now_dt or datetime.now()
+    cur = ref.hour * 60 + ref.minute
+    if start_min < end_min:
+        return start_min <= cur < end_min
+    return cur >= start_min or cur < end_min
 
 
 def normalize_mac(mac: str) -> str:
@@ -311,10 +334,198 @@ class UptimeMonitor:
         self._last_lr_check = 0.0
         self._last_aranet_check = 0.0
         self._last_govee_check = 0.0
+        self._last_speed_check = 0.0
+        self._last_digest_date = ""
+        self._quiet_deferred: list[tuple[str, str]] = []
+        self._speed_lock = threading.Lock()
+        self._speed_running = False
+        self.speed_history_path = self.state_dir / "speed_history.json"
+        self._speed_history: list[dict[str, Any]] = self._load_speed_history()
         self.network_scanner: Any = None
         self.litterrobot_bridge: Any = None
         self.aranet_monitor: Any = None
         self.govee_monitor: Any = None
+        self.vpn_bridge: Any = None
+        self.pf_state_dir: Optional[Path] = None
+
+    def _load_speed_history(self) -> list[dict[str, Any]]:
+        raw = vm.read_json(self.speed_history_path, [])
+        return raw[-48:] if isinstance(raw, list) else []
+
+    def _save_speed_history(self) -> None:
+        with self._speed_lock:
+            payload = list(self._speed_history[-48:])
+        with suppress(OSError):
+            vm.write_json_atomic(self.speed_history_path, payload, mode=0o600)
+
+    def record_speed_sample(self, wan_mbps: Optional[float], vpn_mbps: Optional[float], exit_location: str = "") -> dict[str, Any]:
+        """Append a WAN/VPN throughput measurement to speed_history.json."""
+        sample = {
+            "t": vm.utc_now_iso(),
+            "wan_mbps": round(float(wan_mbps), 1) if wan_mbps is not None else None,
+            "vpn_mbps": round(float(vpn_mbps), 1) if vpn_mbps is not None else None,
+            "exit_location": str(exit_location or ""),
+        }
+        with self._speed_lock:
+            self._speed_history.append(sample)
+            self._speed_history = self._speed_history[-48:]
+        self._save_speed_history()
+        return sample
+
+    def get_speed_history(self) -> dict[str, Any]:
+        with self._speed_lock:
+            return {"running": self._speed_running, "samples": list(self._speed_history[-48:])}
+
+    def run_speed_check(self, megabytes: int = 10) -> dict[str, Any]:
+        """Run a lightweight WAN + VPN speed check and append it to speed_history.json."""
+        with self._speed_lock:
+            if self._speed_running:
+                return {"running": True, "samples": list(self._speed_history[-48:])}
+            self._speed_running = True
+        try:
+            vpn_cfg = vm.load_vpn_config(self.vpn_config_path)
+            byte_count = max(5, min(50, int(megabytes))) * 1_000_000
+            wan_mbps = vm._measure_curl_mbps(vpn_cfg["wan_interface"], byte_count)
+            wg_iface = vpn_cfg["wireguard"]["interface"]
+            ovpn_iface = vpn_cfg["openvpn"]["interface"]
+            tun_iface = wg_iface if vm.interface_exists(wg_iface) else (ovpn_iface if vm.interface_exists(ovpn_iface) else "")
+            vpn_mbps = vm._measure_curl_mbps(tun_iface, byte_count) if tun_iface else None
+            exit_info = vm.fetch_exit_ip_info(tun_iface, timeout=4) if tun_iface else {}
+            loc = f"{exit_info.get('city', '?')}, {exit_info.get('country', '?')}" if exit_info.get("ip") else ""
+            if wan_mbps is not None or vpn_mbps is not None:
+                self.record_speed_sample(wan_mbps, vpn_mbps, exit_location=loc)
+            return self.get_speed_history()
+        finally:
+            with self._speed_lock:
+                self._speed_running = False
+
+    def sync_home_snapshot(self) -> dict[str, Any]:
+        """Write latest Aranet4 CO2, Govee Temp/RH & Litter-Robot % to photoframe/.state/home_snapshot.json."""
+        snapshot: dict[str, Any] = {"updated_at": vm.utc_now_iso()}
+        if self.aranet_monitor is not None:
+            with suppress(Exception):
+                asnap = self.aranet_monitor._build_snapshot()
+                reading = asnap.get("reading") or {}
+                if reading.get("co2") is not None:
+                    snapshot["co2_ppm"] = reading["co2"]
+                    snapshot["co2_threshold_ppm"] = asnap.get("co2_threshold_ppm", 1000)
+                if reading.get("temperature_c") is not None:
+                    snapshot["indoor_temp_c"] = reading["temperature_c"]
+                    snapshot["indoor_temp_f"] = reading.get("temperature_f")
+                if reading.get("humidity") is not None:
+                    snapshot["indoor_humidity"] = reading["humidity"]
+
+        if self.govee_monitor is not None:
+            with suppress(Exception):
+                gsnap = self.govee_monitor._cache or {}
+                gdevs = gsnap.get("devices") or []
+                if gdevs:
+                    g0 = gdevs[0]
+                    if g0.get("temperature_c") is not None:
+                        snapshot["indoor_temp_c"] = g0["temperature_c"]
+                        snapshot["indoor_temp_f"] = g0.get("temperature_f")
+                    if g0.get("humidity") is not None:
+                        snapshot["indoor_humidity"] = g0["humidity"]
+
+        if self.litterrobot_bridge is not None:
+            with suppress(Exception):
+                lsnap = self.litterrobot_bridge._cache or {}
+                lrobots = lsnap.get("robots") or []
+                if lrobots and lrobots[0].get("waste_drawer_level") is not None:
+                    snapshot["litter_drawer_pct"] = lrobots[0]["waste_drawer_level"]
+
+        if self.pf_state_dir is not None and len(snapshot) > 1:
+            with suppress(OSError):
+                self.pf_state_dir.mkdir(parents=True, exist_ok=True)
+                vm.write_json_atomic(self.pf_state_dir / "home_snapshot.json", snapshot, mode=0o644)
+        return snapshot
+
+    def build_morning_digest(self) -> tuple[str, str]:
+        """Compose a concise daily COCO Home Automation morning summary."""
+        lines: list[str] = []
+        health = sh.get_system_health()
+        cpu_str = f"{health['cpu_temp_c']:.1f}°C" if health.get("cpu_temp_c") is not None else "N/A"
+        sd = health.get("disk") or {}
+        usb = health.get("usb") or {}
+        usb_part = f" | USB {usb['pct']:.0f}%" if usb.get("mounted") and usb.get("pct") is not None else ""
+        lines.append(f"Pi Health: CPU {cpu_str} | SD {sd.get('pct', '?')}%{usb_part} | Up {health.get('uptime_human', '-')}")
+
+        if self.aranet_monitor is not None:
+            with suppress(Exception):
+                ar = (self.aranet_monitor._build_snapshot().get("reading") or {})
+                if ar.get("co2") is not None:
+                    lines.append(f"Air (Aranet4): {ar['co2']} ppm CO2 | {ar.get('temperature_c')}°C | {ar.get('humidity')}% RH")
+
+        if self.govee_monitor is not None:
+            with suppress(Exception):
+                gdevs = (self.govee_monitor._cache or {}).get("devices") or []
+                if gdevs:
+                    g0 = gdevs[0]
+                    lines.append(f"Govee ({g0.get('name', 'H5103')}): {g0.get('temperature_f')}°F ({g0.get('temperature_c')}°C) | {g0.get('humidity')}% RH")
+
+        if self.litterrobot_bridge is not None:
+            with suppress(Exception):
+                lrobots = (self.litterrobot_bridge._cache or {}).get("robots") or []
+                if lrobots:
+                    r0 = lrobots[0]
+                    lines.append(f"Litter-Robot ({r0.get('name')}): Drawer {r0.get('waste_drawer_level')}% | Litter {r0.get('litter_level')}%")
+                cw = self.litterrobot_bridge.get_cat_weight_trends()
+                cat_parts = [f"{c['name']} {c['latest']} lbs" for c in cw.get("cats", []) if c.get("latest") is not None]
+                if cat_parts:
+                    lines.append("Cat Weights: " + " | ".join(cat_parts))
+
+        if self.vpn_bridge is not None:
+            with suppress(Exception):
+                vs = self.vpn_bridge.get_status(refresh_exit_ip=False)
+                if vs.get("connected"):
+                    lines.append(f"VPN: {vs.get('active_country_name', 'Connected')} ({vs.get('active_profile')}) | {vs.get('hotspot', {}).get('clients', 0)} hotspot client(s)")
+                else:
+                    lines.append("VPN: Disconnected")
+
+        if self.network_scanner is not None:
+            with suppress(Exception):
+                ns = self.network_scanner.get_snapshot(max_age_seconds=300.0)
+                s = ns.get("summary") or {}
+                lines.append(f"Network: {s.get('total_devices', 0)} devices ({s.get('unknown_devices', 0)} new)")
+
+        return ("COCO Morning Digest", "\n".join(lines))
+
+    def send_morning_digest_now(self) -> dict[str, Any]:
+        """Immediately send the daily Morning Digest via configured Watchdog notification channels."""
+        cfg = self._get_config()
+        notif_cfg = cfg["monitor"].get("notifications") or {}
+        title, message = self.build_morning_digest()
+        errs = send_notifications(notif_cfg, title, message)
+        if errs:
+            raise RuntimeError("; ".join(errs))
+        return {"sent": True, "title": title, "message": message}
+
+    def update_schedule(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Update Quiet Hours, Daily Morning Digest, and Speed History settings."""
+        patch: dict[str, Any] = {}
+        if isinstance(payload.get("quiet_hours"), dict):
+            qh = payload["quiet_hours"]
+            start = str(qh.get("start") or "23:00").strip()
+            end = str(qh.get("end") or "07:00").strip()
+            if parse_hhmm(start) is None or parse_hhmm(end) is None:
+                raise ValueError("Quiet hours must use HH:MM format (e.g. 23:00 and 07:00).")
+            patch["quiet_hours"] = {"enabled": bool(qh.get("enabled", False)), "start": start, "end": end}
+        if isinstance(payload.get("digest"), dict):
+            dg = payload["digest"]
+            dtime = str(dg.get("time") or "08:00").strip()
+            if parse_hhmm(dtime) is None:
+                raise ValueError("Morning digest time must use HH:MM format (e.g. 08:00).")
+            patch["digest"] = {"enabled": bool(dg.get("enabled", False)), "time": dtime}
+        if isinstance(payload.get("speed_history"), dict):
+            sh_in = payload["speed_history"]
+            patch["speed_history"] = {
+                "enabled": bool(sh_in.get("enabled", True)),
+                "interval_hours": max(1, min(24, int(sh_in.get("interval_hours", 6) or 6))),
+                "megabytes": max(5, min(25, int(sh_in.get("megabytes", 10) or 10))),
+            }
+        if patch:
+            self._update_local({"monitor": patch})
+        return self.get_snapshot()
 
     def start(self) -> None:
         """Start the background periodic probing thread."""
@@ -363,17 +574,70 @@ class UptimeMonitor:
                 self._last_govee_check = time.monotonic()
                 with suppress(Exception):
                     self.govee_monitor.check_alerts(self.dispatch_external_alert)
+
+            # Keep photoframe/.state/home_snapshot.json fresh for the 7.3" e-ink strip
+            with suppress(Exception):
+                self.sync_home_snapshot()
+
+            # Flush any Quiet-Hours deferred alerts once Quiet Hours end
+            qh_cfg = mon_cfg.get("quiet_hours") or {}
+            in_quiet = bool(qh_cfg.get("enabled", False)) and is_in_quiet_hours(
+                None, str(qh_cfg.get("start") or "23:00"), str(qh_cfg.get("end") or "07:00")
+            )
+            if not in_quiet:
+                with self._lock:
+                    deferred = list(self._quiet_deferred)
+                    self._quiet_deferred.clear()
+                if deferred:
+                    notif_cfg = mon_cfg.get("notifications") or {}
+                    summary = "\n".join(f"- {t}: {m}" for t, m in deferred[:8])
+                    send_notifications(notif_cfg, f"COCO Quiet Hours Summary ({len(deferred)} alerts)", summary)
+
+            # Daily Morning Digest at configured local HH:MM
+            dg_cfg = mon_cfg.get("digest") or {}
+            if dg_cfg.get("enabled", False):
+                now_local = datetime.now()
+                today_key = now_local.strftime("%Y-%m-%d")
+                target_min = parse_hhmm(str(dg_cfg.get("time") or "08:00"))
+                cur_min = now_local.hour * 60 + now_local.minute
+                if target_min is not None and cur_min >= target_min and self._last_digest_date != today_key:
+                    self._last_digest_date = today_key
+                    with suppress(Exception):
+                        self.send_morning_digest_now()
+
+            # Periodic ISP/VPN speed history check
+            spd_cfg = mon_cfg.get("speed_history") or {}
+            if spd_cfg.get("enabled", True):
+                spd_interval = max(1, int(spd_cfg.get("interval_hours", 6) or 6)) * 3600.0
+                if self._last_speed_check == 0.0:
+                    self._last_speed_check = time.monotonic()
+                elif (time.monotonic() - self._last_speed_check) >= spd_interval:
+                    self._last_speed_check = time.monotonic()
+                    with suppress(Exception):
+                        self.run_speed_check(megabytes=int(spd_cfg.get("megabytes", 10) or 10))
+
             interval = max(15, int(mon_cfg.get("interval_seconds", 60)))
             self._wake_event.wait(interval)
             self._wake_event.clear()
 
     def dispatch_external_alert(self, target_name: str, status: str, title: str, message: str) -> None:
-        """Record an external incident (e.g. New Network Device) and push via configured alert channels."""
+        """Record an external incident and push via configured alert channels (respecting Quiet Hours)."""
         cfg = self._get_config()
-        notif_cfg = (cfg.get("monitor") or {}).get("notifications") or {}
+        mon_cfg = cfg.get("monitor") or {}
+        notif_cfg = mon_cfg.get("notifications") or {}
         now_iso = vm.utc_now_iso()
         with self._lock:
             self._record_incident(target_name, status, message, now_iso)
+
+        qh_cfg = mon_cfg.get("quiet_hours") or {}
+        if qh_cfg.get("enabled", False) and is_in_quiet_hours(
+            None, str(qh_cfg.get("start") or "23:00"), str(qh_cfg.get("end") or "07:00")
+        ):
+            with self._lock:
+                self._quiet_deferred = [*self._quiet_deferred, (title, message)][-20:]
+            self._flush_state(force=True)
+            return
+
         errs = send_notifications(notif_cfg, title, message)
         if errs:
             LOG.warning("External alert deferred (%s): %s", title, "; ".join(errs))
@@ -597,6 +861,10 @@ class UptimeMonitor:
             "targets": enriched,
             "incidents": incidents,
             "notifications": mask_notification_config(mon_cfg.get("notifications") or {}),
+            "quiet_hours": mon_cfg.get("quiet_hours") or {"enabled": False, "start": "23:00", "end": "07:00"},
+            "digest": mon_cfg.get("digest") or {"enabled": False, "time": "08:00"},
+            "speed_history": self.get_speed_history(),
+            "speed_schedule": mon_cfg.get("speed_history") or {"enabled": True, "interval_hours": 6, "megabytes": 10},
         }
 
     def add_target(self, payload: dict[str, Any]) -> dict[str, Any]:

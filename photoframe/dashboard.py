@@ -1,5 +1,6 @@
 """Distance-readable (2-3 yards) Spectra 6 e-ink Weather, Rain & Daily Quote/Fact card."""
 
+import json
 import math
 import urllib.request
 from datetime import date, datetime
@@ -515,12 +516,31 @@ def wrap_text_lines(text: str, font: Any, max_width: int, text_width_fn: Any) ->
     return lines
 
 
+def load_home_sensor_snapshot(config: dict[str, Any]) -> dict[str, Any]:
+    """Load optional indoor COCO Home sensor snapshot (Aranet4 CO2, Govee Temp/RH, Litter-Robot)."""
+    dash_cfg = config.get("dashboard") or {}
+    if not dash_cfg.get("show_home_sensors", True):
+        return {}
+    state_dir = config.get("_state_dir")
+    if not state_dir:
+        return {}
+    snap_path = Path(state_dir) / "home_snapshot.json"
+    if not snap_path.is_file():
+        return {}
+    try:
+        data = json.loads(snap_path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
 def render_dashboard_frame(
     weather: Any,
     wisdom: dict[str, str],
     config: dict[str, Any],
     *,
     now: Optional[datetime] = None,
+    home_sensors: Optional[dict[str, Any]] = None,
 ) -> Image.Image:
     """Compose a bold 480x800 Hourly Weather + Rain Chance + Daily Quote/Fact card."""
     pf = _import_photoframe()
@@ -670,11 +690,41 @@ def render_dashboard_frame(
     body_text = raw_body
     source_text = clean_display_text(str(wisdom.get("source") or "").strip())
 
+    # Optional COCO Home indoor sensor strip at bottom (y = 750..796) when fresh readings exist
+    sensors = home_sensors if home_sensors is not None else load_home_sensor_snapshot(config)
+    sensor_pills: list[tuple[str, str, tuple[int, int, int]]] = []
+    if isinstance(sensors, dict):
+        co2_val = sensors.get("co2_ppm")
+        if co2_val is not None:
+            co2_int = round(float(co2_val))
+            co2_thr = round(float(sensors.get("co2_threshold_ppm") or 1000))
+            co2_col = RED if co2_int >= co2_thr else GREEN
+            sensor_pills.append(("CO2", f"{co2_int}", co2_col))
+
+        in_c = sensors.get("indoor_temp_c")
+        in_f = sensors.get("indoor_temp_f")
+        in_rh = sensors.get("indoor_humidity")
+        use_imp = config["weather"].get("units") == "imperial"
+        if in_f is not None or in_c is not None:
+            t_disp = f"{round(float(in_f))}F" if (use_imp and in_f is not None) else (
+                f"{round(float(in_c))}C" if in_c is not None else f"{round(float(in_f))}F"
+            )
+            rh_part = f" {round(float(in_rh))}%" if in_rh is not None else ""
+            sensor_pills.append(("IN", f"{t_disp}{rh_part}", BLUE))
+
+        lr_pct = sensors.get("litter_drawer_pct")
+        if lr_pct is not None:
+            lr_int = round(float(lr_pct))
+            lr_col = RED if lr_int >= 85 else (BLACK if lr_int >= 60 else GREEN)
+            sensor_pills.append(("LR", f"{lr_int}%", lr_col))
+
+    has_home_strip = bool(sensor_pills)
+
     # Left vertical accent bar aligns cleanly beside the wrapped quote body
     text_left = 44
     max_text_w = WIDTH - text_left - 24
-    avail_top = 588
-    avail_bottom = 746 if source_text else 778
+    avail_top = 584 if has_home_strip else 588
+    avail_bottom = (708 if source_text else 738) if has_home_strip else (746 if source_text else 778)
     avail_h = avail_bottom - avail_top
 
     chosen_font = pf._load_font(serif_reg_path, 22)
@@ -717,8 +767,27 @@ def render_dashboard_frame(
         attr_trunc = pf.truncate_text(source_text, f_attr, WIDTH - 84)
         aw = pf.text_width(f_attr, attr_trunc)
         attr_x = WIDTH - 26 - aw
-        attr_y = 758
+        attr_y = 716 if has_home_strip else 758
         draw.line([(attr_x - 36, attr_y + 10), (attr_x - 10, attr_y + 10)], fill=accent_color, width=2)
         pf.paste_text(canvas, (attr_x, attr_y), attr_trunc, f_attr, BLACK)
+
+    if has_home_strip:
+        strip_y = 750
+        draw.rectangle((0, strip_y, WIDTH, HEIGHT), fill=BLACK)
+        f_s_lbl = pf._load_font(bold_path, 15)
+        f_s_val = pf._load_font(bold_path, 22)
+        seg_w = WIDTH // len(sensor_pills)
+        for idx, (s_lbl, s_val, s_col) in enumerate(sensor_pills):
+            sx0 = idx * seg_w
+            if idx > 0:
+                draw.line([(sx0, strip_y + 10), (sx0, HEIGHT - 10)], fill=WHITE, width=1)
+            # High-contrast colors on solid BLACK footer strip (YELLOW / WHITE / RED / GREEN)
+            val_col = RED if s_col == RED else (YELLOW if s_col == BLUE else GREEN)
+            lbl_w = pf.text_width(f_s_lbl, s_lbl)
+            val_w = pf.text_width(f_s_val, s_val)
+            total_w = lbl_w + 7 + val_w
+            gx = sx0 + (seg_w - total_w) // 2
+            pf.paste_text(canvas, (gx, strip_y + 17), s_lbl, f_s_lbl, WHITE)
+            pf.paste_text(canvas, (gx + lbl_w + 7, strip_y + 12), s_val, f_s_val, val_col)
 
     return canvas

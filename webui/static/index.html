@@ -507,6 +507,17 @@ sudo systemctl restart inky-webui</pre>
 
       <div id="lr-robots-wrap" class="stack"></div>
 
+      <div class="card" id="lr-cats-card">
+        <div class="card-header">
+          <div>
+            <h2>🐾 Gholi &amp; Coco Weight Trends</h2>
+            <p class="muted small" id="lr-cats-meta">Heavier cat is automatically tracked as <strong>Gholi</strong> and lighter cat as <strong>Coco</strong>.</p>
+          </div>
+        </div>
+        <div id="lr-cats-summary" class="lr-gauges"></div>
+        <div id="lr-cats-chart" class="aranet-svg-wrap mt-sm"></div>
+      </div>
+
       <div class="card">
         <div class="card-header">
           <div>
@@ -552,6 +563,58 @@ sudo systemctl restart inky-webui</pre>
           <button id="btn-check-now" class="btn btn-primary btn-sm">Probe All Now</button>
         </div>
         <div id="monitor-list" class="monitor-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2>ISP &amp; VPN Speed History</h2>
+            <p class="muted small">Periodic 10 MB throughput log (Blue = Direct WAN, Green = VPN Tunnel).</p>
+          </div>
+          <button id="btn-run-speed-hist" class="btn btn-primary btn-sm" type="button">⚡ Run Speed Check</button>
+        </div>
+        <div id="speed-history-chart" class="aranet-svg-wrap"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2>Daily Morning Digest &amp; Quiet Hours</h2>
+            <p class="muted small">Receive a daily COCO summary via Telegram/Watchdog and silence non-urgent overnight alerts.</p>
+          </div>
+          <button id="btn-send-digest-now" class="btn btn-ghost btn-sm" type="button">📨 Send Digest Now</button>
+        </div>
+        <form id="schedule-form" class="stack-sm mt-xs">
+          <div class="row-inputs">
+            <label class="checkbox-row small">
+              <input type="checkbox" id="digest-enabled">
+              <span><strong>Daily Morning Digest</strong></span>
+            </label>
+            <div>
+              <label class="field-label">Digest Time (24h HH:MM)</label>
+              <input type="text" id="digest-time" value="08:00" placeholder="08:00">
+            </div>
+            <div>
+              <label class="field-label">Auto Speed Check (hours)</label>
+              <input type="number" id="speed-interval-hrs" value="6" min="1" max="24">
+            </div>
+          </div>
+          <div class="row-inputs">
+            <label class="checkbox-row small">
+              <input type="checkbox" id="quiet-enabled">
+              <span><strong>Quiet Hours</strong> (hold alerts until morning)</span>
+            </label>
+            <div>
+              <label class="field-label">Quiet Start (HH:MM)</label>
+              <input type="text" id="quiet-start" value="23:00" placeholder="23:00">
+            </div>
+            <div>
+              <label class="field-label">Quiet End (HH:MM)</label>
+              <input type="text" id="quiet-end" value="07:00" placeholder="07:00">
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm">Save Schedule Settings</button>
+        </form>
       </div>
 
       <div class="grid-two">
@@ -740,6 +803,7 @@ sudo systemctl restart inky-webui</pre>
           <p class="muted small" id="usb-modal-path">/mnt/coco-usb</p>
         </div>
         <div class="btn-row">
+          <button type="button" id="btn-usb-backup" class="btn btn-primary btn-sm">💾 Backup Now</button>
           <button type="button" id="btn-usb-up" class="btn btn-ghost btn-sm hidden">⬆ Up</button>
           <button type="button" id="btn-usb-refresh" class="btn btn-ghost btn-sm">⟳</button>
           <button type="button" id="btn-close-usb" class="btn btn-ghost btn-sm">✕</button>
@@ -749,6 +813,6 @@ sudo systemctl restart inky-webui</pre>
     </div>
   </div>
 
-  <script src="/app.js?v=16"></script>
+  <script src="/app.js?v=17"></script>
 </body>
 </html>

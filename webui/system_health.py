@@ -4,6 +4,7 @@ import os
 import re
 import shutil
 import subprocess
+import tarfile
 from contextlib import suppress
 from datetime import datetime, timezone
 from pathlib import Path
@@ -284,6 +285,76 @@ def list_usb_directory(rel_path: str = "", mount_point: str = "/mnt/coco-usb", r
         "parent_path": parent_rel,
         "usage": read_disk_info(str(root)),
         "entries": entries,
+    }
+
+
+def create_coco_backup(
+    repo_root: Path,
+    backup_dir: Optional[Path] = None,
+    keep_last: int = 7,
+) -> dict[str, Any]:
+    """Create a compressed tar.gz backup of COCO configs, VPN profiles, state & photo metadata."""
+    repo = Path(repo_root).expanduser().resolve()
+    if backup_dir is not None:
+        dest_dir = Path(backup_dir).expanduser().resolve()
+    elif Path("/mnt/coco-usb").is_dir() and os.path.ismount("/mnt/coco-usb"):
+        dest_dir = Path("/mnt/coco-usb/backups")
+    else:
+        dest_dir = repo / "webui" / ".state" / "backups"
+    dest_dir.mkdir(parents=True, exist_ok=True)
+
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d_%H%M%S")
+    archive_path = dest_dir / f"coco-backup-{stamp}.tar.gz"
+
+    include_candidates = [
+        repo / "photoframe" / "config.local.json",
+        repo / "photoframe" / "image" / "metadata.json",
+        repo / "photoframe" / ".state" / "state.json",
+        repo / "vpn" / "config.local.json",
+        repo / "vpn" / "profiles",
+        repo / "webui" / "config.local.json",
+        repo / "webui" / ".state" / "known_devices.json",
+        repo / "webui" / ".state" / "aranet_history.json",
+        repo / "webui" / ".state" / "govee_history.json",
+        repo / "webui" / ".state" / "cat_weights.json",
+        repo / "webui" / ".state" / "speed_history.json",
+        repo / "webui" / ".state" / "monitor_state.json",
+    ]
+
+    files_added = 0
+    with tarfile.open(archive_path, "w:gz") as tar:
+        for item in include_candidates:
+            if not item.exists():
+                continue
+            arcname = item.relative_to(repo).as_posix()
+            if item.is_dir():
+                for child in sorted(item.iterdir()):
+                    if child.is_file() and child.name != ".gitkeep":
+                        with suppress(OSError):
+                            tar.add(child, arcname=child.relative_to(repo).as_posix())
+                            files_added += 1
+            elif item.is_file():
+                with suppress(OSError):
+                    tar.add(item, arcname=arcname)
+                    files_added += 1
+
+    # Rotate old backups, keeping the newest `keep_last` archives
+    existing = sorted(dest_dir.glob("coco-backup-*.tar.gz"), key=lambda p: p.name, reverse=True)
+    removed = 0
+    for old in existing[max(1, int(keep_last)) :]:
+        with suppress(OSError):
+            old.unlink()
+            removed += 1
+
+    size_bytes = archive_path.stat().st_size if archive_path.is_file() else 0
+    return {
+        "filename": archive_path.name,
+        "path": str(archive_path),
+        "size_bytes": size_bytes,
+        "size_human": _format_size(size_bytes),
+        "files_added": files_added,
+        "rotated_removed": removed,
+        "total_backups": min(len(existing), max(1, int(keep_last))),
     }
 
 

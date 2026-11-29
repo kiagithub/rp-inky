@@ -550,3 +550,27 @@ def test_direct_script_execution_matches_systemd_service(tmp_path):
 
 
 
+
+
+def test_dashboard_renders_coco_home_sensor_strip(tmp_path):
+    import json
+
+    from photoframe import dashboard as pfd
+
+    cfg = pf.load_config(tmp_path / "config.json")
+    cfg["_state_dir"].mkdir(parents=True, exist_ok=True)
+    (cfg["_state_dir"] / "home_snapshot.json").write_text(
+        json.dumps({"co2_ppm": 710, "indoor_temp_c": 22.0, "indoor_humidity": 46, "litter_drawer_pct": 30}),
+        encoding="utf-8",
+    )
+    loaded = pfd.load_home_sensor_snapshot(cfg)
+    assert loaded["co2_ppm"] == 710
+
+    img = pfd.render_dashboard_frame(
+        pf.Weather(temperature=19.0, code=0, is_day=True, location_name="McLean"),
+        {"kind": "quote", "text": "Stay curious.", "source": "COCO"},
+        cfg,
+    )
+    assert img.size == (480, 800)
+    # Bottom strip is solid BLACK (0, 0, 0) on pixel (5, 795)
+    assert img.getpixel((5, 795)) == (0, 0, 0)

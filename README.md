@@ -18,17 +18,17 @@ An all-in-one, lightweight **Raspberry Pi 4** home automation appliance and mobi
 | Module | What It Does | Guide |
 | :--- | :--- | :--- |
 | **Web Control Dashboard** (`webui/`) | Unified mobile-friendly control center with optional PIN lock, live Pi System Health Bar (CPU temp, RAM, SD card, throttling, Log2RAM), and instant actions. | [webui/README.md](webui/README.md) |
-| **E-Ink Photo & Weather Frame** (`photoframe/`) | Portrait 480×800 digital photo frame (with EXIF location/date) + high-contrast Hourly Weather, Rain Chance & editorial Quote/Fun Fact card. | [photoframe/README.md](photoframe/README.md) |
+| **E-Ink Photo & Weather Frame** (`photoframe/`) | Portrait 480×800 digital photo frame (with EXIF location/date) + high-contrast Hourly Weather, Rain Chance, editorial Quote/Fun Fact card & live **COCO Home indoor sensor strip** (CO₂, Temp/RH, Litter-Robot %). | [photoframe/README.md](photoframe/README.md) |
 | **Multi-Country VPN & 5 GHz Hotspot** (`vpn/`) | Always-on WireGuard/OpenVPN router with 1-tap country switcher, leak-proof `nftables` kill-switch, 5 GHz `VHT80` hotspot (editable SSID & password in UI), and 500+ Mbps LAN gateway mode. | [vpn/README.md](vpn/README.md) |
 | **Home Network & Bandwidth Scanner** (`webui/`) | Discovers LAN & hotspot devices with OUI vendor + mDNS/Bonjour names, live per-client hotspot Mbps & totals, custom nicknames, and **New-Device push alerts**. | [webui/README.md](webui/README.md) |
 | **Aranet4 Air Quality / CO₂ Monitor** (`webui/`) | Passive Bluetooth Low Energy (BLE) readout of CO₂ (ppm), Temperature, Humidity, Pressure & Battery, interactive SVG trend chart, and high-CO₂ push alerts. | [webui/README.md](webui/README.md) |
 | **Govee H5103 Thermometer** (`webui/`) | Official Govee Open API readout of Temperature (°F/°C) & Humidity (%), interactive SVG trend chart, and high/low comfort alerts (zero extra packages). | [webui/README.md](webui/README.md) |
-| **Litter-Robot 4 Dashboard** (`webui/`) | Live Waste Drawer %, Clean Litter %, Last Cat Weight, 7-day cycle chart, 1-tap clean/light/lock/sleep controls, and full-drawer push alerts via `pylitterbot`. | [webui/README.md](webui/README.md) |
-| **Uptime Watchdog & Wake-on-LAN** (`webui/`) | 60-second ISP/VPN/LAN/System health probes with heartbeat timelines, phone push alerts (**Telegram, ntfy.sh, Pushover, Discord/Slack**), and 1-tap Wake-on-LAN. | [webui/README.md](webui/README.md) |
+| **Litter-Robot 4 Dashboard** (`webui/`) | Live Waste Drawer %, Clean Litter %, **Gholi & Coco two-cat weight trends** (auto-clustering heavier vs. lighter cat), 7-day cycle chart, 1-tap controls, and full-drawer alerts via `pylitterbot`. | [webui/README.md](webui/README.md) |
+| **Uptime Watchdog, Speed History & Digest** (`webui/`) | 60s ISP/VPN/LAN/System probes, **ISP/VPN Speed History chart**, **Daily Morning Digest & Quiet Hours**, phone push alerts (**Telegram, ntfy.sh, Pushover, Webhook**), and 1-tap Wake-on-LAN. | [webui/README.md](webui/README.md) |
 | **AdGuard Home DNS Blocker** (`adguard/`) | Whole-home ad & tracker blocking on port `53` (Web UI on `:3000`) with automatic coexistence for your VPN hotspot. | [adguard/README.md](adguard/README.md) |
-| **Tailscale Remote Access** (`tailscale/`) | Zero-config private mesh VPN to reach your COCO dashboard, AdGuard Home, and home LAN from anywhere in the world. | [tailscale/README.md](tailscale/README.md) |
+| **Tailscale Remote HTTPS** (`tailscale/`) | Zero-config private HTTPS (`tailscale serve`) + PIN sessions with brute-force protection to reach your COCO dashboard securely from anywhere. | [tailscale/README.md](tailscale/README.md) |
 | **`log2ram` SD Card Protector** (`log2ram/`) | Mounts `/var/log` in a 128 MB RAM disk with a 64 MB `journald` cap to dramatically extend microSD card lifespan. | [log2ram/README.md](log2ram/README.md) |
-| **USB Storage Offload** (`usb/`) | Moves photos, dashboard/sensor state, AdGuard Home data & journal logs onto an external USB flash drive (`/mnt/coco-usb`) with a live Health Bar badge. | [usb/README.md](usb/README.md) |
+| **USB Storage Offload & Nightly Backups** (`usb/`) | Offloads photos, state, AdGuard data & journal logs to `/mnt/coco-usb`, includes an interactive **USB Drive Explorer**, and automated **nightly `.tar.gz` backups** (keeps last 7). | [usb/README.md](usb/README.md) |
 
 ---
 

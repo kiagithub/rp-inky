@@ -84,6 +84,20 @@ DEFAULT_WEBUI_CONFIG: dict[str, Any] = {
             "disk_pct": 90,
             "alert_throttling": True,
         },
+        "quiet_hours": {
+            "enabled": False,
+            "start": "23:00",
+            "end": "07:00",
+        },
+        "digest": {
+            "enabled": False,
+            "time": "08:00",
+        },
+        "speed_history": {
+            "enabled": True,
+            "interval_hours": 6,
+            "megabytes": 10,
+        },
     },
     "wol": {
         "broadcast_ip": "255.255.255.255",
@@ -237,6 +251,7 @@ class AppContext:
         self.litterrobot = wlr.LitterRobotBridge(
             webui_config_getter=self.get_config,
             local_config_updater=self.update_local_config,
+            state_dir=cfg["_state_dir"],
         )
         self.aranet = war.AranetMonitor(
             webui_config_getter=self.get_config,
@@ -252,6 +267,8 @@ class AppContext:
         self.monitor.litterrobot_bridge = self.litterrobot
         self.monitor.aranet_monitor = self.aranet
         self.monitor.govee_monitor = self.govee
+        self.monitor.vpn_bridge = self.vpn_bridge
+        self.monitor.pf_state_dir = pf.load_config(cfg["_pf_config_path"])["_state_dir"]
         self._session_secret = secrets.token_bytes(32)
         self._auth_lock = threading.Lock()
         self._auth_failures: dict[str, list[float]] = {}
@@ -454,6 +471,8 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(self.ctx.vpn_bridge.get_status(refresh_exit_ip=refresh))
             elif path == "/api/monitor/status":
                 self._send_json(self.ctx.monitor.get_snapshot())
+            elif path == "/api/monitor/speeds":
+                self._send_json(self.ctx.monitor.get_speed_history())
             elif path == "/api/wol/devices":
                 check = (query.get("ping") or ["1"])[0] == "1"
                 self._send_json(self.ctx.monitor.list_wol_devices(check_awake=check))
@@ -677,6 +696,20 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
 
             elif path == "/api/monitor/notifications/test":
                 self._send_json(self.ctx.monitor.send_test_alert())
+
+            elif path == "/api/monitor/schedule":
+                self._send_json(self.ctx.monitor.update_schedule(self._read_json_body()))
+
+            elif path == "/api/monitor/digest/now":
+                self._send_json(self.ctx.monitor.send_morning_digest_now())
+
+            elif path == "/api/monitor/speeds/run":
+                body_json = self._read_json_body()
+                mb = int(body_json.get("megabytes") or 10)
+                self._send_json(self.ctx.monitor.run_speed_check(megabytes=mb))
+
+            elif path == "/api/usb/backup":
+                self._send_json(sh.create_coco_backup(REPO_ROOT))
 
             elif path == "/api/wol/add":
                 self._send_json(self.ctx.monitor.add_wol_device(self._read_json_body()))

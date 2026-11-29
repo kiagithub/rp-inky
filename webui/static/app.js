@@ -725,6 +725,127 @@
         $("#wh-url").value = n.webhook.url || "";
       }
     }
+
+    const schedForm = $("#schedule-form");
+    const editingSched = schedFormDirty || (schedForm && schedForm.contains(document.activeElement));
+    if (!editingSched) {
+      const dg = snap.digest || {};
+      const qh = snap.quiet_hours || {};
+      const sp = snap.speed_schedule || {};
+      if ($("#digest-enabled")) $("#digest-enabled").checked = !!dg.enabled;
+      if ($("#digest-time")) $("#digest-time").value = dg.time || "08:00";
+      if ($("#quiet-enabled")) $("#quiet-enabled").checked = !!qh.enabled;
+      if ($("#quiet-start")) $("#quiet-start").value = qh.start || "23:00";
+      if ($("#quiet-end")) $("#quiet-end").value = qh.end || "07:00";
+      if ($("#speed-interval-hrs")) $("#speed-interval-hrs").value = String(sp.interval_hours || 6);
+    }
+
+    renderSpeedHistoryChart(snap.speed_history || {});
+  }
+
+  let schedFormDirty = false;
+  if ($("#schedule-form")) {
+    $("#schedule-form").addEventListener("input", () => { schedFormDirty = true; });
+    $("#schedule-form").addEventListener("change", () => { schedFormDirty = true; });
+    $("#schedule-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await api("/api/monitor/schedule", {
+          method: "POST",
+          json: {
+            digest: { enabled: $("#digest-enabled").checked, time: $("#digest-time").value.trim() },
+            quiet_hours: {
+              enabled: $("#quiet-enabled").checked,
+              start: $("#quiet-start").value.trim(),
+              end: $("#quiet-end").value.trim(),
+            },
+            speed_history: { enabled: true, interval_hours: parseInt($("#speed-interval-hrs").value || "6", 10) },
+          },
+        });
+        schedFormDirty = false;
+        showToast("Saved Morning Digest & Quiet Hours schedule!");
+        loadMonitor();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+  }
+
+  if ($("#btn-send-digest-now")) {
+    $("#btn-send-digest-now").addEventListener("click", async () => {
+      const btn = $("#btn-send-digest-now");
+      btn.disabled = true;
+      btn.textContent = "Sending…";
+      try {
+        await api("/api/monitor/digest/now", { method: "POST", json: {} });
+        showToast("Morning Digest sent to your phone!");
+      } catch (err) {
+        showToast(err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "📨 Send Digest Now";
+      }
+    });
+  }
+
+  function renderSpeedHistoryChart(histData) {
+    const el = $("#speed-history-chart");
+    if (!el) return;
+    const samples = histData.samples || [];
+    if (!samples.length) {
+      el.innerHTML = `<p class="muted small center-text" style="padding:16px 0">No speed samples yet — click <strong>⚡ Run Speed Check</strong> to log your first WAN &amp; VPN measurement.</p>`;
+      return;
+    }
+
+    const W = 640, H = 175, padL = 46, padR = 16, padT = 16, padB = 26;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+    const allVals = samples.flatMap((s) => [s.wan_mbps, s.vpn_mbps]).filter((v) => v != null);
+    const maxV = Math.max(50, Math.ceil(Math.max(...allVals, 10) * 1.15));
+    const xAt = (i) => (samples.length === 1 ? padL + plotW / 2 : padL + (i / (samples.length - 1)) * plotW);
+    const yAt = (v) => padT + plotH - (v / maxV) * plotH;
+
+    const gridSvg = [maxV, maxV / 2, 0]
+      .map((tv) => {
+        const y = yAt(tv).toFixed(1);
+        return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#263554" stroke-dasharray="3,4" stroke-width="1"/>
+                <text x="${padL - 6}" y="${(Number(y) + 4).toFixed(1)}" text-anchor="end" fill="#94a3b8" font-size="11">${Math.round(tv)}</text>`;
+      })
+      .join("");
+
+    const makeSeries = (key, color, label) => {
+      const pts = samples.map((s, i) => (s[key] != null ? [xAt(i), yAt(s[key]), s] : null)).filter(Boolean);
+      const path = pts.length >= 2 ? `<path d="${pts.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ")}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round"/>` : "";
+      const dots = pts.map(([x, y, s]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.5" fill="${color}"><title>${esc(formatLocalShortTime(s.t))} — ${label}: ${s[key]} Mbps</title></circle>`).join("");
+      return path + dots;
+    };
+
+    const firstLbl = formatLocalShortTime(samples[0].t);
+    const lastLbl = samples.length >= 2 ? formatLocalShortTime(samples[samples.length - 1].t) : "";
+    el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="ISP and VPN speed history">
+      ${gridSvg}
+      ${makeSeries("wan_mbps", "#38bdf8", "WAN")}
+      ${makeSeries("vpn_mbps", "#22c55e", "VPN")}
+      <text x="${padL}" y="${H - 6}" fill="#94a3b8" font-size="11">${esc(firstLbl)}</text>
+      ${lastLbl ? `<text x="${W - padR}" y="${H - 6}" text-anchor="end" fill="#94a3b8" font-size="11">${esc(lastLbl)}</text>` : ""}
+    </svg>`;
+  }
+
+  if ($("#btn-run-speed-hist")) {
+    $("#btn-run-speed-hist").addEventListener("click", async () => {
+      const btn = $("#btn-run-speed-hist");
+      btn.disabled = true;
+      btn.textContent = "Testing 10 MB…";
+      try {
+        const res = await api("/api/monitor/speeds/run", { method: "POST", json: { megabytes: 10 } });
+        renderSpeedHistoryChart(res);
+        showToast("Speed check recorded!");
+      } catch (err) {
+        showToast(err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "⚡ Run Speed Check";
+      }
+    });
   }
 
   $("#btn-check-now").addEventListener("click", async () => {
@@ -1710,7 +1831,87 @@
   });
 
   // -------------------- Tab 6: Litter-Robot 4 --------------------
+  function renderCatWeights(cw) {
+    const sumEl = $("#lr-cats-summary");
+    const chartEl = $("#lr-cats-chart");
+    const metaEl = $("#lr-cats-meta");
+    if (!sumEl || !chartEl) return;
+
+    const cats = (cw && cw.cats) || [];
+    if (cw && cw.split_weight != null && metaEl) {
+      metaEl.innerHTML = `Auto-split at <strong>${cw.split_weight} lbs</strong> — heavier = <strong>${esc(cw.heavy_name || "Gholi")}</strong>, lighter = <strong>${esc(cw.light_name || "Coco")}</strong>.`;
+    }
+
+    const colors = ["#f59e0b", "#2dd4bf"];
+    sumEl.innerHTML = cats
+      .map((c, idx) => {
+        const deltaStr =
+          c.delta != null && c.count >= 2
+            ? `${c.delta >= 0 ? "+" : ""}${c.delta.toFixed(2)} lbs`
+            : "Needs 2+ visits";
+        return `
+        <div class="lr-gauge-box" style="border-left:3px solid ${colors[idx % 2]}">
+          <div class="lr-gauge-head">
+            <span>🐾 ${esc(c.name)} (${esc(c.role)})</span>
+            <strong style="color:${colors[idx % 2]}">${c.latest != null ? `${c.latest} lbs` : "—"}</strong>
+          </div>
+          <span class="muted small">Avg: ${c.avg != null ? `${c.avg} lbs` : "—"} • Trend: ${esc(deltaStr)} • ${c.count} reading(s)</span>
+        </div>`;
+      })
+      .join("");
+
+    const allPts = cats.flatMap((c) => c.points || []);
+    if (!allPts.length) {
+      chartEl.innerHTML = `<p class="muted small center-text" style="padding:16px 0">Weight trend chart will appear automatically as Gholi and Coco visit the Litter-Robot 4.</p>`;
+      return;
+    }
+
+    const W = 640, H = 185, padL = 46, padR = 16, padT = 16, padB = 28;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+    const allWs = allPts.map((p) => p.w);
+    const minW = Math.max(0, Math.floor(Math.min(...allWs) - 1));
+    const maxW = Math.ceil(Math.max(...allWs) + 1);
+    const span = Math.max(2, maxW - minW);
+
+    const allTimes = Array.from(new Set(allPts.map((p) => p.t))).sort();
+    const xForTime = (t) => {
+      if (allTimes.length <= 1) return padL + plotW / 2;
+      const idx = allTimes.indexOf(t);
+      return padL + (idx / (allTimes.length - 1)) * plotW;
+    };
+    const yAt = (w) => padT + plotH - ((w - minW) / span) * plotH;
+
+    const gridSvg = [maxW, (minW + maxW) / 2, minW]
+      .map((tv) => {
+        const y = yAt(tv).toFixed(1);
+        return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#263554" stroke-dasharray="3,4" stroke-width="1"/>
+                <text x="${padL - 6}" y="${(Number(y) + 4).toFixed(1)}" text-anchor="end" fill="#94a3b8" font-size="11">${tv.toFixed(1)}</text>`;
+      })
+      .join("");
+
+    const seriesSvg = cats
+      .map((c, idx) => {
+        const col = colors[idx % 2];
+        const pts = (c.points || []).map((p) => [xForTime(p.t), yAt(p.w), p]);
+        if (!pts.length) return "";
+        const line = pts.length >= 2 ? `<path d="${pts.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ")}" fill="none" stroke="${col}" stroke-width="2.5" stroke-linejoin="round"/>` : "";
+        const dots = pts.map(([x, y, p]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4" fill="${col}"><title>${esc(c.name)}: ${p.w} lbs (${esc(formatLocalShortTime(p.t))})</title></circle>`).join("");
+        return line + dots;
+      })
+      .join("");
+
+    const firstLbl = formatLocalShortTime(allTimes[0]);
+    const lastLbl = allTimes.length >= 2 ? formatLocalShortTime(allTimes[allTimes.length - 1]) : "";
+    chartEl.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Gholi and Coco weight trend chart">
+      ${gridSvg}
+      ${seriesSvg}
+      <text x="${padL}" y="${H - 8}" fill="#94a3b8" font-size="11">${esc(firstLbl)}</text>
+      ${lastLbl ? `<text x="${W - padR}" y="${H - 8}" text-anchor="end" fill="#94a3b8" font-size="11">${esc(lastLbl)}</text>` : ""}
+    </svg>`;
+  }
+
   function renderLitterRobot(data) {
+    renderCatWeights(data.cat_weights || {});
     const installBanner = $("#lr-install-banner");
     if (installBanner) installBanner.style.display = data.installed ? "none" : "block";
 
@@ -2036,6 +2237,21 @@
   });
   $("#btn-close-usb").addEventListener("click", () => $("#usb-modal").classList.add("hidden"));
   $("#btn-usb-refresh").addEventListener("click", () => loadUsbFiles(usbCurrentPath));
+  $("#btn-usb-backup").addEventListener("click", async () => {
+    const btn = $("#btn-usb-backup");
+    btn.disabled = true;
+    btn.textContent = "Backing up…";
+    try {
+      const res = await api("/api/usb/backup", { method: "POST", json: {} });
+      showToast(`Backup saved: ${res.filename} (${res.size_human})`);
+      loadUsbFiles("backups");
+    } catch (err) {
+      showToast(err.message, true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "💾 Backup Now";
+    }
+  });
   $("#btn-usb-up").addEventListener("click", () => {
     if (usbParentPath !== null) loadUsbFiles(usbParentPath);
   });

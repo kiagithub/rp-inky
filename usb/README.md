@@ -34,3 +34,15 @@ Look for your 32 GB drive (typically `sda` → partition **`/dev/sda1`**).
 The script mounts by `UUID` with `nofail,noatime` in `/etc/fstab` (so your Pi still boots cleanly even if the USB drive is unplugged), migrates all existing files with `rsync` before creating symlinks, and restarts your services.
 
 Once mounted, a live **`💽 USB: X/Y GB (%)`** badge automatically appears in the **COCO System Health Bar**!
+
+---
+
+## 3. Automated Nightly Backups (`coco-backup.timer`)
+
+Install the nightly 3:15 AM systemd backup timer (archives all `config.local.json` files, VPN profiles, sensor history, and photo metadata to `/mnt/coco-usb/backups/`, automatically keeping the last 7 snapshots):
+
+```bash
+./usb/install-backup-timer.sh
+```
+
+You can also trigger an instant backup anytime from the **💽 USB Drive Explorer** modal (**💾 Backup Now**) in your COCO Dashboard and download the `.tar.gz` straight to your Mac or phone.

@@ -3,6 +3,7 @@
 import asyncio
 import importlib.util
 import logging
+import re
 import threading
 import time
 from contextlib import suppress
@@ -10,7 +11,94 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+from vpn import manager as vm
+
 LOG = logging.getLogger("webui.litterrobot")
+WEIGHT_RE = re.compile(r"(\d{1,2}(?:\.\d{1,2})?)\s*(?:lbs?|pounds?)", re.IGNORECASE)
+
+
+def classify_two_cat_weights(
+    readings: list[dict[str, Any]],
+    heavy_name: str = "Gholi",
+    light_name: str = "Coco",
+    split_weight: Optional[float] = None,
+) -> dict[str, Any]:
+    """Separate Litter-Robot weight readings into two cats (heavier = Gholi, lighter = Coco).
+
+    Uses 1-D 2-means clustering when split_weight is None so the heavier cluster is
+    always labeled `heavy_name` (Gholi) and the lighter cluster `light_name` (Coco).
+    """
+    valid = [
+        {"t": str(r.get("t") or ""), "w": round(float(r["w"]), 2)}
+        for r in readings
+        if r.get("w") is not None and 2.0 <= float(r["w"]) <= 35.0
+    ]
+    valid.sort(key=lambda item: item["t"])
+
+    if not valid:
+        return {
+            "heavy_name": heavy_name,
+            "light_name": light_name,
+            "split_weight": split_weight,
+            "cats": [
+                {"name": heavy_name, "role": "heavier", "latest": None, "avg": None, "min": None, "max": None, "delta": None, "count": 0, "points": []},
+                {"name": light_name, "role": "lighter", "latest": None, "avg": None, "min": None, "max": None, "delta": None, "count": 0, "points": []},
+            ],
+        }
+
+    weights = [item["w"] for item in valid]
+    min_w, max_w = min(weights), max(weights)
+
+    if split_weight is not None and split_weight > 0:
+        threshold = float(split_weight)
+    elif (max_w - min_w) >= 0.6:
+        c_low, c_high = min_w, max_w
+        for _ in range(15):
+            mid = (c_low + c_high) / 2.0
+            lows = [w for w in weights if w < mid]
+            highs = [w for w in weights if w >= mid]
+            if not lows or not highs:
+                break
+            new_low = sum(lows) / len(lows)
+            new_high = sum(highs) / len(highs)
+            if abs(new_low - c_low) < 1e-4 and abs(new_high - c_high) < 1e-4:
+                c_low, c_high = new_low, new_high
+                break
+            c_low, c_high = new_low, new_high
+        threshold = round((c_low + c_high) / 2.0, 2)
+    else:
+        # Single-cluster fallback until both cats visit
+        threshold = round(min_w - 0.1, 2)
+
+    heavy_pts = [item for item in valid if item["w"] >= threshold]
+    light_pts = [item for item in valid if item["w"] < threshold]
+
+    def _summarize(name: str, role: str, pts: list[dict[str, Any]]) -> dict[str, Any]:
+        if not pts:
+            return {"name": name, "role": role, "latest": None, "avg": None, "min": None, "max": None, "delta": None, "count": 0, "points": []}
+        ws = [p["w"] for p in pts]
+        delta = round(ws[-1] - ws[0], 2) if len(ws) >= 2 else 0.0
+        return {
+            "name": name,
+            "role": role,
+            "latest": ws[-1],
+            "avg": round(sum(ws) / len(ws), 2),
+            "min": min(ws),
+            "max": max(ws),
+            "delta": delta,
+            "count": len(ws),
+            "points": pts[-60:],
+        }
+
+    return {
+        "heavy_name": heavy_name,
+        "light_name": light_name,
+        "split_weight": threshold,
+        "cats": [
+            _summarize(heavy_name, "heavier", heavy_pts),
+            _summarize(light_name, "lighter", light_pts),
+        ],
+    }
 
 
 def is_pylitterbot_installed() -> bool:
@@ -138,13 +226,68 @@ class LitterRobotBridge:
         self,
         webui_config_getter: Callable[[], dict[str, Any]],
         local_config_updater: Callable[[dict[str, Any]], Path],
+        state_dir: Optional[Path] = None,
     ):
         self._get_cfg = webui_config_getter
         self._update_local = local_config_updater
+        self._weights_path = (Path(state_dir).expanduser().resolve() / "cat_weights.json") if state_dir else None
         self._lock = threading.Lock()
         self._cache: Optional[dict[str, Any]] = None
         self._cache_mono: float = 0.0
         self._alert_state: dict[str, dict[str, bool]] = {}
+        self._weight_readings: list[dict[str, Any]] = self._load_weights()
+
+    def _load_weights(self) -> list[dict[str, Any]]:
+        if self._weights_path and self._weights_path.is_file():
+            raw = vm.read_json(self._weights_path, [])
+            if isinstance(raw, list):
+                return raw[-200:]
+        return []
+
+    def _save_weights(self) -> None:
+        if not self._weights_path:
+            return
+        with self._lock:
+            payload = list(self._weight_readings[-200:])
+        with suppress(OSError):
+            self._weights_path.parent.mkdir(parents=True, exist_ok=True)
+            vm.write_json_atomic(self._weights_path, payload, mode=0o600)
+
+    def _ingest_weights(self, robots: list[dict[str, Any]], raw_history_weights: list[dict[str, Any]]) -> None:
+        now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        dirty = False
+        with self._lock:
+            existing_keys = {(str(r.get("t") or "")[:16], round(float(r["w"]), 2)) for r in self._weight_readings if r.get("w") is not None}
+            for item in raw_history_weights:
+                w = _safe_float(item.get("w"), digits=2)
+                ts = str(item.get("t") or now_iso)
+                if w is not None and 2.0 <= w <= 35.0:
+                    key = (ts[:16], w)
+                    if key not in existing_keys:
+                        self._weight_readings.append({"t": ts, "w": w})
+                        existing_keys.add(key)
+                        dirty = True
+            for r in robots:
+                w = _safe_float(r.get("pet_weight"), digits=2)
+                if w is not None and 2.0 <= w <= 35.0:
+                    # Avoid duplicate identical consecutive live reading within 20 minutes
+                    last = self._weight_readings[-1] if self._weight_readings else None
+                    if not last or abs(float(last["w"]) - w) >= 0.05 or str(last.get("t", ""))[:13] != now_iso[:13]:
+                        self._weight_readings.append({"t": now_iso, "w": w})
+                        dirty = True
+            if dirty:
+                self._weight_readings = self._weight_readings[-200:]
+        if dirty:
+            self._save_weights()
+
+    def get_cat_weight_trends(self) -> dict[str, Any]:
+        lr = self._lr_cfg()
+        heavy_name = str(lr.get("heavy_cat_name") or "Gholi").strip() or "Gholi"
+        light_name = str(lr.get("light_cat_name") or "Coco").strip() or "Coco"
+        split_val = _safe_float(lr.get("weight_split_lbs"), digits=2)
+        with self._lock:
+            readings = list(self._weight_readings)
+        return classify_two_cat_weights(readings, heavy_name=heavy_name, light_name=light_name, split_weight=split_val)
 
     def _lr_cfg(self) -> dict[str, Any]:
         cfg = self._get_cfg()
@@ -166,6 +309,7 @@ class LitterRobotBridge:
             "error": "",
             "robots": [],
             "pets": [],
+            "cat_weights": self.get_cat_weight_trends(),
         }
 
     async def _fetch_cloud_snapshot(self, username: str, password: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -175,17 +319,26 @@ class LitterRobotBridge:
         try:
             await account.connect(username=username, password=password, load_robots=True)
             robots_out: list[dict[str, Any]] = []
+            hist_weights: list[dict[str, Any]] = []
             for robot in getattr(account, "robots", []) or []:
                 history: list[Any] = []
                 insight: Any = None
                 with suppress(Exception):
                     if hasattr(robot, "get_activity_history"):
-                        history = await robot.get_activity_history(limit=12)
+                        history = await robot.get_activity_history(limit=40)
                 with suppress(Exception):
                     if hasattr(robot, "get_insight"):
                         insight = await robot.get_insight(days=7)
+                for hitem in history:
+                    act_txt = str(getattr(getattr(hitem, "action", None), "text", None) or getattr(hitem, "action", "") or "")
+                    m_w = WEIGHT_RE.search(act_txt)
+                    if m_w:
+                        ts_obj = getattr(hitem, "timestamp", None)
+                        ts_iso = ts_obj.astimezone(timezone.utc).isoformat(timespec="seconds") if isinstance(ts_obj, datetime) else ""
+                        hist_weights.append({"t": ts_iso, "w": float(m_w.group(1))})
                 robots_out.append(serialize_robot(robot, history=history, insight=insight))
 
+            self._ingest_weights(robots_out, hist_weights)
             pets_out = [serialize_pet(pet) for pet in (getattr(account, "pets", []) or [])]
             return robots_out, pets_out
         finally:
@@ -266,8 +419,10 @@ class LitterRobotBridge:
         password = str(lr.get("password") or "").strip()
         try:
             robots, pets = _run_async(self._fetch_cloud_snapshot(username, password))
+            self._ingest_weights(robots, [])
             base["robots"] = robots
             base["pets"] = pets
+            base["cat_weights"] = self.get_cat_weight_trends()
             base["updated_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
             with self._lock:
                 self._cache = dict(base)
