@@ -1,6 +1,6 @@
-# AdGuard Home — Network-Wide Ad & Tracker Blocker
+# [EMOJI_PLACEHOLDER] AdGuard Home — Network-Wide Ad & Tracker Blocker
 
-Runs official **AdGuard Home** (~80 MB RAM, <1% CPU) cleanly alongside `rp-inky` Photo Frame, `rp-inky` Web Hub (`:8080`), and `rp-vpn` Surfshark UK Hotspot.
+Runs official **AdGuard Home** (~80 MB RAM, <1% CPU) cleanly alongside the **COCO Home Automation Dashboard** (`:8080`) and Multi-Country VPN Hotspot.
 
 ## How It Coexists with Surfshark UK VPN (`rp-vpn`)
 

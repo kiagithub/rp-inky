@@ -263,7 +263,7 @@ class AppContext:
 class DashboardRequestHandler(BaseHTTPRequestHandler):
     """REST API + static SPA handler."""
 
-    server_version = "rp-inky-webui/1.0"
+    server_version = "coco-dashboard/1.0"
 
     @property
     def ctx(self) -> AppContext:
@@ -598,7 +598,7 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="rp-inky Web Dashboard, Photo Uploader, Monitor & Wake-on-LAN")
+    parser = argparse.ArgumentParser(description="COCO Home Automation Dashboard — Web Hub, VPN, Sensors, Monitor & WoL")
     parser.add_argument(
         "--config",
         default=str(Path(__file__).resolve().parent / "config.json"),

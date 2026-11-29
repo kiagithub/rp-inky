@@ -195,7 +195,7 @@ def test_webui_http_server_endpoints_and_csrf_protection(tmp_path):
     # Static index.html loads cleanly
     code, body = _dispatch_http(ctx, b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
     assert code == 200
-    assert "rp-inky Hub" in body.decode("utf-8")
+    assert "COCO Home Automation Dashboard" in body.decode("utf-8")
 
     # POST without X-Requested-With header is rejected (CSRF protection)
     payload = json.dumps({"name": "Gaming PC", "mac": "aa:bb:cc:dd:ee:11", "ip": "192.168.86.99"}).encode()

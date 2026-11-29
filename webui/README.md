@@ -1,6 +1,6 @@
-# rp-inky Web Hub — Photo Frame, UK VPN, Network Scanner, Pi Health, Watchdog & Wake-on-LAN
+# [EMOJI_PLACEHOLDER] COCO Home Automation Dashboard — Web Hub
 
-A lightweight, zero-bloat web control panel (`http://<pi-ip>:8080`) that runs alongside the photo frame and UK VPN on your Raspberry Pi 4 (~12 MB RAM, <1% idle CPU, zero external CDN dependencies so it works even if your ISP is down).
+A lightweight, zero-bloat web control panel (`http://<pi-ip>:8080`) for Raspberry Pi 4 (~15 MB RAM, <1% idle CPU, zero external CDN dependencies so it works even if your ISP is down).
 
 ---
 

@@ -1,6 +1,6 @@
-# rp-inky photo frame
+# [EMOJI_PLACEHOLDER] COCO Home Automation Dashboard — E-Ink Photo & Weather Frame
 
-A headless digital photo frame for the **Inky Impression 7.3" (PIM773)** on
+A headless digital photo & weather/quote frame for a 7.3" 6-color Spectra e-ink panel (PIM773) on
 Raspberry Pi OS Lite. Photos are shown in portrait (480 × 800), chosen randomly
 every 20 minutes, with a footer showing the current weather and the photo's
 EXIF capture date and place.

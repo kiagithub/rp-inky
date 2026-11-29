@@ -1,9 +1,9 @@
-# rp-inky Always-On Surfshark UK VPN & High-Speed Hotspot
+# [EMOJI_PLACEHOLDER] COCO Home Automation Dashboard — Multi-Country VPN & 5 GHz Hotspot
 
-Turns your Raspberry Pi 4 into a **dual-purpose** device:
+Turns your Raspberry Pi 4 into a **multi-purpose** home router and dashboard:
 
-1. **Inky Impression 7.3" digital photo frame** (`photoframe/`), whose weather and OpenStreetMap reverse-geocoding stay on your native home connection so Nominatim never blocks VPN exit IPs.
-2. **Always-On, leak-proof UK VPN router & 5 GHz Wi-Fi Hotspot** (`vpn/`) supporting **multiple Surfshark WireGuard (`.conf`) and OpenVPN (`.ovpn`) profiles**, instant profile switching (`rp-vpn use`), automatic UK server failover, TCP MSS clamping, `tcp_bbr`, and **500+ Mbps** forwarding over Gigabit Ethernet.
+1. **E-ink photo & weather frame** (`photoframe/`), whose weather and OpenStreetMap reverse-geocoding stay on your native home connection so Nominatim never blocks VPN exit IPs.
+2. **Always-On, leak-proof Multi-Country VPN router & 5 GHz Wi-Fi Hotspot** (`vpn/`) supporting **multiple WireGuard (`.conf`) and OpenVPN (`.ovpn`) profiles**, 1-tap country switching in the COCO Web Dashboard, editable Wi-Fi SSID & password, automatic failover, TCP MSS clamping, `tcp_bbr`, and **500+ Mbps** forwarding over Gigabit Ethernet.
 
 ---
 
