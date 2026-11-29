@@ -1656,6 +1656,18 @@
       setHealthItem("#health-disk", "💾 SD: N/A");
     }
 
+    const usb = h.usb || {};
+    const usbEl = $("#health-usb");
+    if (usbEl) {
+      if (usb.mounted && usb.pct != null) {
+        const lvl = usb.pct >= 90 ? "crit" : usb.pct >= 80 ? "warn" : "ok";
+        usbEl.classList.remove("hidden");
+        setHealthItem("#health-usb", `💽 USB: ${usb.used_gb}/${usb.total_gb} GB (${Math.round(usb.pct)}%)`, lvl);
+      } else {
+        usbEl.classList.add("hidden");
+      }
+    }
+
     const thr = h.throttled || {};
     if (thr.available) {
       setHealthItem("#health-power", `⚡ Power: ${thr.summary}`, thr.status || "ok");

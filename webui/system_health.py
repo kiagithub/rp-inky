@@ -191,6 +191,22 @@ def read_log2ram_info() -> dict[str, Any]:
         return {"active": True, "used_mb": 0, "total_mb": 0, "pct": None}
 
 
+def read_usb_storage_info(mount_point: str = "/mnt/coco-usb") -> dict[str, Any]:
+    """Return USB offload drive usage if mounted at /mnt/coco-usb."""
+    mp = Path(mount_point)
+    if not mp.is_dir() or not os.path.ismount(str(mp)):
+        return {"mounted": False, "path": mount_point, "used_gb": 0.0, "total_gb": 0.0, "free_gb": 0.0, "pct": None}
+    info = read_disk_info(str(mp))
+    return {
+        "mounted": bool(info["available"]),
+        "path": mount_point,
+        "used_gb": info["used_gb"],
+        "total_gb": info["total_gb"],
+        "free_gb": info["free_gb"],
+        "pct": info["pct"],
+    }
+
+
 def get_system_health(disk_path: str = "/") -> dict[str, Any]:
     """Collect a full, fast snapshot of Raspberry Pi system health."""
     cpu_temp_c = read_cpu_temp_c()
@@ -198,6 +214,7 @@ def get_system_health(disk_path: str = "/") -> dict[str, Any]:
     disk = read_disk_info(disk_path)
     throttled = read_throttled_info()
     log2ram = read_log2ram_info()
+    usb = read_usb_storage_info()
     uptime_sec = read_uptime_seconds()
 
     load_1m: Optional[float] = None
@@ -229,4 +246,5 @@ def get_system_health(disk_path: str = "/") -> dict[str, Any]:
         "disk": disk,
         "throttled": throttled,
         "log2ram": log2ram,
+        "usb": usb,
     }

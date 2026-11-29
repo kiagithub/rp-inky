@@ -27,6 +27,7 @@ An all-in-one, lightweight **Raspberry Pi 4** home automation appliance and mobi
 | **AdGuard Home DNS Blocker** (`adguard/`) | Whole-home ad & tracker blocking on port `53` (Web UI on `:3000`) with automatic coexistence for your VPN hotspot. | [adguard/README.md](adguard/README.md) |
 | **Tailscale Remote Access** (`tailscale/`) | Zero-config private mesh VPN to reach your COCO dashboard, AdGuard Home, and home LAN from anywhere in the world. | [tailscale/README.md](tailscale/README.md) |
 | **`log2ram` SD Card Protector** (`log2ram/`) | Mounts `/var/log` in a 128 MB RAM disk with a 64 MB `journald` cap to dramatically extend microSD card lifespan. | [log2ram/README.md](log2ram/README.md) |
+| **USB Storage Offload** (`usb/`) | Moves photos, dashboard/sensor state, AdGuard Home data & journal logs onto an external USB flash drive (`/mnt/coco-usb`) with a live Health Bar badge. | [usb/README.md](usb/README.md) |
 
 ---
 
