@@ -80,6 +80,7 @@ Open **`http://<your-pi-ip>:8080`** from your phone or computer!
 - **Tailscale (Remote Access from Anywhere)**:
   ```bash
   ./tailscale/install-tailscale.sh
+  ./tailscale/enable-remote-https.sh --pin 2468
   ```
 - **`log2ram` (MicroSD Card Protection)**:
   ```bash
@@ -96,6 +97,27 @@ Open **`http://<your-pi-ip>:8080`** from your phone or computer!
   ~/.virtualenvs/pimoroni/bin/pip install --no-cache-dir pylitterbot
   sudo systemctl restart inky-webui
   ```
+
+---
+
+## 🔐 Remote Access from Outside Home (Tailscale)
+
+You can securely open your COCO Dashboard from your phone or laptop anywhere in the world (cellular, travel Wi-Fi) with **zero router port-forwarding** and **automatic HTTPS**:
+
+1. **Install Tailscale on your Raspberry Pi:**
+   ```bash
+   ./tailscale/install-tailscale.sh
+   ```
+   Open the printed login link to sign in, then enable **MagicDNS** & **HTTPS Certificates** in [Tailscale Admin Console → DNS](https://login.tailscale.com/admin/dns) *(and disable key expiry for your Pi under **Machines**)*.
+2. **Enable Private HTTPS + Dashboard PIN on the Pi:**
+   ```bash
+   ./tailscale/enable-remote-https.sh --pin 2468
+   ```
+   This prints your private HTTPS URL (e.g. `https://raspberrypi.tailXXXX.ts.net`).
+3. **Connect from your Phone / Mac:**
+   Install the **Tailscale** app, sign in with the same account, toggle Tailscale **ON**, and open your `https://…ts.net` URL *(pin it to your iPhone/Android Home Screen for 1-tap access)*.
+
+See the full step-by-step guide (including Subnet Routing, Exit Node, and troubleshooting) in **[tailscale/README.md](tailscale/README.md)**.
 
 ---
 
