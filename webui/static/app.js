@@ -58,6 +58,7 @@
       $$(".tab").forEach((b) => b.classList.remove("active"));
       $$(".tab-panel").forEach((p) => p.classList.remove("active"));
       btn.classList.add("active");
+      btn.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
       activeTab = btn.dataset.tab;
       $(`#tab-${activeTab}`).classList.add("active");
       if (activeTab === "vpn") loadVpnStatus();
