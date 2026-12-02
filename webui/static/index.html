@@ -580,8 +580,8 @@ sudo systemctl restart inky-webui</pre>
       <div class="card">
         <div class="card-header">
           <div>
-            <h2>Daily Morning Digest &amp; Quiet Hours</h2>
-            <p class="muted small">Receive a daily COCO summary via Telegram/Watchdog and silence non-urgent overnight alerts.</p>
+            <h2>Daily Morning Digest, Quiet Hours &amp; Pi Down Alerts</h2>
+            <p class="muted small" id="digest-clock-meta">Receive a daily COCO summary via Telegram/Watchdog and get notified if the Pi goes offline.</p>
           </div>
           <button id="btn-send-digest-now" class="btn btn-ghost btn-sm" type="button">📨 Send Digest Now</button>
         </div>
@@ -614,7 +614,17 @@ sudo systemctl restart inky-webui</pre>
               <input type="text" id="quiet-end" value="07:00" placeholder="07:00">
             </div>
           </div>
-          <button type="submit" class="btn btn-primary btn-sm">Save Schedule Settings</button>
+          <div class="row-inputs">
+            <label class="checkbox-row small">
+              <input type="checkbox" id="pi-lifecycle-alerts" checked>
+              <span><strong>🔌 Pi Reboot / Shutdown Alerts</strong> (alerts on graceful stop &amp; power-loss recovery)</span>
+            </label>
+            <div>
+              <label class="field-label">Pi-Down Dead-Man's Switch URL (free healthchecks.io ping)</label>
+              <input type="url" id="pi-heartbeat-url" placeholder="https://hc-ping.com/your-uuid (optional)">
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm">Save Schedule &amp; Pi-Down Settings</button>
         </form>
       </div>
 
@@ -814,6 +824,6 @@ sudo systemctl restart inky-webui</pre>
     </div>
   </div>
 
-  <script src="/app.js?v=20"></script>
+  <script src="/app.js?v=21"></script>
 </body>
 </html>

@@ -1006,6 +1006,47 @@ def test_quiet_hours_digest_speed_history_and_usb_backup(tmp_path, monkeypatch):
     assert (backup_dir / b1["filename"]).is_file()
 
 
+def test_telegram_html_formatting_and_pi_lifecycle_alerts(tmp_path, monkeypatch):
+    import time
+
+    # 1. Telegram HTML formatting escapes special chars and adds emoji + timestamp footer
+    html_down = wm.format_telegram_html("[DOWN] ISP <WAN>", "Packet loss > 50% & timeout")
+    assert html_down.startswith("<b>🔴 [DOWN] ISP &lt;WAN&gt;</b>")
+    assert "Packet loss &gt; 50% &amp; timeout" in html_down
+    assert "<i>🕒 " in html_down
+
+    html_digest = wm.format_telegram_html("☀️ COCO Morning Digest", "Line 1")
+    assert html_digest.startswith("<b>☀️ COCO Morning Digest</b>")
+
+    # 2. Heartbeat URL validation + Pi lifecycle alerts persistence
+    for sub in ("photoframe", "vpn", "webui"):
+        (tmp_path / sub).mkdir()
+    cfg_path = tmp_path / "webui" / "config.json"
+    cfg_path.write_text(json.dumps({"port": 8080}), encoding="utf-8")
+    (tmp_path / "webui" / "config.local.json").write_text(json.dumps({"pin": ""}), encoding="utf-8")
+    ctx = ws.AppContext(cfg_path)
+
+    snap = ctx.monitor.update_schedule(
+        {"heartbeat_url": "https://hc-ping.com/test-uuid", "pi_lifecycle_alerts": True}
+    )
+    assert snap["heartbeat_url"] == "https://hc-ping.com/test-uuid"
+    assert snap["pi_lifecycle_alerts"] is True
+    assert snap["pi_local_time"]
+
+    with pytest.raises(ValueError):
+        ctx.monitor.update_schedule({"heartbeat_url": "ftp://invalid"})
+
+    # 3. Startup recovery alert triggers when previous heartbeat gap > 3 min
+    sent = []
+    monkeypatch.setattr(wm, "send_notifications", lambda _cfg, title, msg: (sent.append((title, msg)), [])[1])
+    ctx.monitor._prev_heartbeat_ts = time.time() - 600.0
+    ctx.monitor._startup_notified = False
+    ctx.monitor._send_startup_recovery_alert({"pi_lifecycle_alerts": True, "notifications": {}})
+    assert len(sent) == 1
+    assert "[ONLINE]" in sent[0][0]
+    assert "Downtime:" in sent[0][1]
+
+
 
 
 

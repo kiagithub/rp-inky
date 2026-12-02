@@ -1,5 +1,6 @@
 """ISP/VPN Uptime Watchdog, Push Notifications (Telegram/Pushover/ntfy/Webhook) & Wake-on-LAN."""
 
+import html
 import ipaddress
 import json
 import logging
@@ -14,7 +15,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from contextlib import suppress
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
@@ -199,6 +200,78 @@ def probe_http(url: str, timeout_sec: int = 6) -> tuple[bool, Optional[float], s
 # ---------------------------------------------------------------------------
 
 
+def _infer_alert_emoji(title: str) -> str:
+    """Choose a clear emoji prefix for a notification title if it doesn't already start with one."""
+    t = (title or "").strip()
+    if t and ord(t[0]) > 127:
+        return ""
+    tl = t.lower()
+    if "[down]" in tl or "offline" in tl:
+        return "🔴 "
+    if "[recovered]" in tl or "back up" in tl:
+        return "🟢 "
+    if "[shutdown]" in tl or "going offline" in tl:
+        return "🔌 "
+    if "[online]" in tl or "back online" in tl:
+        return "🚀 "
+    if "morning digest" in tl:
+        return "☀️ "
+    if "quiet hours" in tl:
+        return "🌙 "
+    if "[test]" in tl:
+        return "🧪 "
+    if "cpu temp" in tl:
+        return "🔥 "
+    if "sd card" in tl or "disk" in tl:
+        return "💾 "
+    if "throttl" in tl or "power" in tl:
+        return "⚡ "
+    if "co2" in tl or "co₂" in tl or "aranet" in tl:
+        return "🌬️ "
+    if "govee" in tl or "temp" in tl or "humid" in tl:
+        return "🌡️ "
+    if "litter" in tl or "cat" in tl:
+        return "🐾 "
+    if "device" in tl or "network" in tl:
+        return "🌐 "
+    if "[alert]" in tl:
+        return "⚠️ "
+    return "🔔 "
+
+
+def _local_clock_stamp() -> str:
+    """Return a concise local timestamp with timezone and hostname for alert footers."""
+    now_local = datetime.now().astimezone()
+    tz_name = now_local.tzname() or "local"
+    host = socket.gethostname() or "raspberrypi"
+    return f"{now_local.strftime('%a %b %d · %I:%M %p')} {tz_name} · {host}"
+
+
+def _format_duration(seconds: float) -> str:
+    secs = max(0, int(seconds))
+    if secs < 60:
+        return f"{secs}s"
+    mins, rem_s = divmod(secs, 60)
+    if mins < 60:
+        return f"{mins}m {rem_s}s" if rem_s else f"{mins}m"
+    hrs, rem_m = divmod(mins, 60)
+    if hrs < 24:
+        return f"{hrs}h {rem_m}m" if rem_m else f"{hrs}h"
+    days, rem_h = divmod(hrs, 24)
+    return f"{days}d {rem_h}h"
+
+
+def format_telegram_html(title: str, message: str) -> str:
+    """Format a COCO alert as clean, readable Telegram HTML with emojis and timestamp footer."""
+    prefix = _infer_alert_emoji(title)
+    safe_title = html.escape(f"{prefix}{title.strip()}")
+    safe_body = html.escape((message or "").strip())
+    footer = html.escape(f"🕒 {_local_clock_stamp()}")
+    if safe_body:
+        return f"<b>{safe_title}</b>\n\n{safe_body}\n\n<i>{footer}</i>"
+    return f"<b>{safe_title}</b>\n\n<i>{footer}</i>"
+
+
 def send_notifications(notif_cfg: dict[str, Any], title: str, message: str) -> list[str]:
     """Dispatch push notification to all enabled channels; return list of error strings."""
     errors: list[str] = []
@@ -208,7 +281,15 @@ def send_notifications(notif_cfg: dict[str, Any], title: str, message: str) -> l
     if tg.get("enabled") and tg.get("bot_token") and tg.get("chat_id"):
         try:
             tg_url = f"https://api.telegram.org/bot{tg['bot_token'].strip()}/sendMessage"
-            payload = urllib.parse.urlencode({"chat_id": str(tg["chat_id"]).strip(), "text": full_text}).encode("utf-8")
+            tg_html = format_telegram_html(title, message)
+            payload = urllib.parse.urlencode(
+                {
+                    "chat_id": str(tg["chat_id"]).strip(),
+                    "text": tg_html,
+                    "parse_mode": "HTML",
+                    "disable_web_page_preview": "true",
+                }
+            ).encode("utf-8")
             req = urllib.request.Request(tg_url, data=payload, method="POST")
             with urllib.request.urlopen(req, timeout=8) as resp:
                 resp.read()
@@ -335,7 +416,11 @@ class UptimeMonitor:
         self._last_aranet_check = 0.0
         self._last_govee_check = 0.0
         self._last_speed_check = 0.0
-        self._last_digest_date = ""
+        self._last_digest_date: str = str(persisted.get("last_digest_date") or "")
+        self._last_digest_attempt: float = 0.0
+        self._last_digest_error: str = ""
+        self._prev_heartbeat_ts: float = float(persisted.get("last_heartbeat_ts") or 0.0)
+        self._startup_notified: bool = False
         self._quiet_deferred: list[tuple[str, str]] = []
         self._speed_lock = threading.Lock()
         self._speed_running = False
@@ -441,54 +526,87 @@ class UptimeMonitor:
         return snapshot
 
     def build_morning_digest(self) -> tuple[str, str]:
-        """Compose a concise daily COCO Home Automation morning summary."""
+        """Compose a rich, emoji-formatted daily COCO Home Automation morning summary."""
         lines: list[str] = []
         health = sh.get_system_health()
         cpu_str = f"{health['cpu_temp_c']:.1f}°C" if health.get("cpu_temp_c") is not None else "N/A"
+        ram = health.get("ram") or {}
+        ram_part = f" | RAM {ram['pct']:.0f}%" if ram.get("pct") is not None else ""
         sd = health.get("disk") or {}
         usb = health.get("usb") or {}
         usb_part = f" | USB {usb['pct']:.0f}%" if usb.get("mounted") and usb.get("pct") is not None else ""
-        lines.append(f"Pi Health: CPU {cpu_str} | SD {sd.get('pct', '?')}%{usb_part} | Up {health.get('uptime_human', '-')}")
+        pwr = (health.get("throttled") or {}).get("status")
+        pwr_part = " | ⚡ Throttled" if pwr == "crit" else ""
+        lines.append(
+            f"🖥️ Pi Health: CPU {cpu_str}{ram_part} | SD {sd.get('pct', '?')}%{usb_part}{pwr_part} | Up {health.get('uptime_human', '-')}"
+        )
 
         if self.aranet_monitor is not None:
             with suppress(Exception):
-                ar = (self.aranet_monitor._build_snapshot().get("reading") or {})
+                asnap = self.aranet_monitor._build_snapshot()
+                ar = asnap.get("reading") or {}
                 if ar.get("co2") is not None:
-                    lines.append(f"Air (Aranet4): {ar['co2']} ppm CO2 | {ar.get('temperature_c')}°C | {ar.get('humidity')}% RH")
+                    co2 = int(ar["co2"])
+                    co2_dot = "🟢" if co2 < 800 else ("🟡" if co2 < 1000 else "🔴")
+                    batt = f" | 🔋 {ar['battery']}%" if ar.get("battery") is not None else ""
+                    tf = f"{ar['temperature_f']}°F / " if ar.get("temperature_f") is not None else ""
+                    lines.append(
+                        f"🌬️ Air (Aranet4): {co2_dot} {co2} ppm CO₂ | {tf}{ar.get('temperature_c')}°C | {ar.get('humidity')}% RH{batt}"
+                    )
 
         if self.govee_monitor is not None:
             with suppress(Exception):
                 gdevs = (self.govee_monitor._cache or {}).get("devices") or []
                 if gdevs:
                     g0 = gdevs[0]
-                    lines.append(f"Govee ({g0.get('name', 'H5103')}): {g0.get('temperature_f')}°F ({g0.get('temperature_c')}°C) | {g0.get('humidity')}% RH")
+                    lines.append(
+                        f"🌡️ Indoor ({g0.get('name', 'Govee')}): {g0.get('temperature_f')}°F ({g0.get('temperature_c')}°C) | 💧 {g0.get('humidity')}% RH"
+                    )
 
         if self.litterrobot_bridge is not None:
             with suppress(Exception):
                 lrobots = (self.litterrobot_bridge._cache or {}).get("robots") or []
                 if lrobots:
                     r0 = lrobots[0]
-                    lines.append(f"Litter-Robot ({r0.get('name')}): Drawer {r0.get('waste_drawer_level')}% | Litter {r0.get('litter_level')}%")
+                    drawer = r0.get("waste_drawer_level")
+                    drawer_icon = "🔴" if isinstance(drawer, (int, float)) and drawer >= 85 else "🟢"
+                    lines.append(
+                        f"🐾 Litter-Robot ({r0.get('name')}): {drawer_icon} Drawer {drawer}% | Litter {r0.get('litter_level')}%"
+                    )
                 cw = self.litterrobot_bridge.get_cat_weight_trends()
                 cat_parts = [f"{c['name']} {c['latest']} lbs" for c in cw.get("cats", []) if c.get("latest") is not None]
                 if cat_parts:
-                    lines.append("Cat Weights: " + " | ".join(cat_parts))
+                    lines.append("🐈 Cat Weights: " + " | ".join(cat_parts))
 
         if self.vpn_bridge is not None:
             with suppress(Exception):
                 vs = self.vpn_bridge.get_status(refresh_exit_ip=False)
                 if vs.get("connected"):
-                    lines.append(f"VPN: {vs.get('active_country_name', 'Connected')} ({vs.get('active_profile')}) | {vs.get('hotspot', {}).get('clients', 0)} hotspot client(s)")
+                    flag = vs.get("active_country_flag") or "🛡️"
+                    clients = vs.get("hotspot", {}).get("clients", 0)
+                    lines.append(
+                        f"{flag} Home-VPN: {vs.get('active_country_name', 'Connected')} ({vs.get('active_profile')}) | {clients} hotspot client(s)"
+                    )
                 else:
-                    lines.append("VPN: Disconnected")
+                    lines.append("🔴 Home-VPN: Disconnected")
 
         if self.network_scanner is not None:
             with suppress(Exception):
                 ns = self.network_scanner.get_snapshot(max_age_seconds=300.0)
                 s = ns.get("summary") or {}
-                lines.append(f"Network: {s.get('total_devices', 0)} devices ({s.get('unknown_devices', 0)} new)")
+                unk = int(s.get("unknown_devices", 0) or 0)
+                unk_part = f" ({unk} new)" if unk else ""
+                lines.append(f"🌐 Network: {s.get('total_devices', 0)} active devices{unk_part}")
 
-        return ("COCO Morning Digest", "\n".join(lines))
+        with self._lock:
+            metrics_copy = dict(self._metrics)
+        if metrics_copy:
+            up_cnt = sum(1 for m in metrics_copy.values() if m.get("up") is True)
+            tot_cnt = len(metrics_copy)
+            wd_icon = "🟢" if up_cnt == tot_cnt else "🔴"
+            lines.append(f"📡 Watchdog: {wd_icon} {up_cnt}/{tot_cnt} targets UP")
+
+        return ("☀️ COCO Morning Digest", "\n".join(lines))
 
     def send_morning_digest_now(self) -> dict[str, Any]:
         """Immediately send the daily Morning Digest via configured Watchdog notification channels."""
@@ -501,7 +619,7 @@ class UptimeMonitor:
         return {"sent": True, "title": title, "message": message}
 
     def update_schedule(self, payload: dict[str, Any]) -> dict[str, Any]:
-        """Update Quiet Hours, Daily Morning Digest, and Speed History settings."""
+        """Update Quiet Hours, Daily Morning Digest, Speed History, and Pi Down Heartbeat settings."""
         patch: dict[str, Any] = {}
         if isinstance(payload.get("quiet_hours"), dict):
             qh = payload["quiet_hours"]
@@ -523,9 +641,68 @@ class UptimeMonitor:
                 "interval_hours": max(1, min(24, int(sh_in.get("interval_hours", 6) or 6))),
                 "megabytes": max(5, min(25, int(sh_in.get("megabytes", 10) or 10))),
             }
+        if "heartbeat_url" in payload:
+            hb_url = str(payload.get("heartbeat_url") or "").strip()
+            if hb_url and not hb_url.startswith(("http://", "https://")):
+                raise ValueError("Heartbeat URL must start with http:// or https:// (e.g. https://hc-ping.com/...).")
+            patch["heartbeat_url"] = hb_url[:300]
+        if "pi_lifecycle_alerts" in payload:
+            patch["pi_lifecycle_alerts"] = bool(payload.get("pi_lifecycle_alerts", True))
         if patch:
             self._update_local({"monitor": patch})
         return self.get_snapshot()
+
+    def _ping_deadmans_switch(self, url: str) -> None:
+        """Send a lightweight GET heartbeat ping to an external dead-man's-switch (e.g. healthchecks.io)."""
+        clean = (url or "").strip()
+        if not clean.startswith(("http://", "https://")):
+            return
+        try:
+            req = urllib.request.Request(clean, headers={"User-Agent": "coco-watchdog/1.0"})
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                resp.read()
+        except Exception as exc:
+            LOG.debug("Heartbeat ping failed (%s): %s", clean, exc)
+
+    def _send_startup_recovery_alert(self, mon_cfg: dict[str, Any]) -> None:
+        """Notify on unexpected power loss / reboot once the Pi comes back online."""
+        if self._startup_notified:
+            return
+        self._startup_notified = True
+        if not mon_cfg.get("pi_lifecycle_alerts", True):
+            return
+        notif_cfg = mon_cfg.get("notifications") or {}
+        now_ts = time.time()
+        gap_sec = (now_ts - self._prev_heartbeat_ts) if self._prev_heartbeat_ts > 0 else 0.0
+        health = sh.get_system_health()
+        uptime_sec = health.get("uptime_seconds")
+        fresh_boot = isinstance(uptime_sec, (int, float)) and uptime_sec < 300
+        if not fresh_boot and gap_sec < 180.0:
+            return
+        reason = "Fresh reboot / power recovery" if fresh_boot else "Service recovered after outage"
+        lines = [f"Status: {reason}"]
+        if gap_sec >= 180.0:
+            last_dt = datetime.fromtimestamp(self._prev_heartbeat_ts).astimezone()
+            lines.append(f"Downtime: ~{_format_duration(gap_sec)} (last seen {last_dt.strftime('%I:%M %p')})")
+        cpu_str = f"{health['cpu_temp_c']:.1f}°C" if health.get("cpu_temp_c") is not None else "N/A"
+        sd = health.get("disk") or {}
+        lines.append(f"Pi Health: CPU {cpu_str} | SD {sd.get('pct', '?')}% | Up {health.get('uptime_human', '-')}")
+        errs = send_notifications(notif_cfg, "[ONLINE] Raspberry Pi Back Online", "\n".join(lines))
+        if errs:
+            LOG.warning("Startup recovery alert failed: %s", "; ".join(errs))
+
+    def _send_shutdown_alert(self) -> None:
+        """Send a quick alert when the COCO Watchdog service is gracefully shutting down / rebooting."""
+        with suppress(Exception):
+            cfg = self._get_config()
+            mon_cfg = cfg.get("monitor") or {}
+            if not mon_cfg.get("pi_lifecycle_alerts", True):
+                return
+            notif_cfg = mon_cfg.get("notifications") or {}
+            health = sh.get_system_health()
+            cpu_str = f"{health['cpu_temp_c']:.1f}°C" if health.get("cpu_temp_c") is not None else "N/A"
+            msg = f"Raspberry Pi dashboard service is stopping or rebooting.\nPi Health: CPU {cpu_str} | Up {health.get('uptime_human', '-')}"
+            send_notifications(notif_cfg, "[SHUTDOWN] Raspberry Pi Going Offline", msg)
 
     def start(self) -> None:
         """Start the background periodic probing thread."""
@@ -536,10 +713,11 @@ class UptimeMonitor:
         self._thread.start()
 
     def stop(self) -> None:
-        """Stop background probing and flush state to disk."""
+        """Stop background probing, send graceful shutdown alert, and flush state to disk."""
         self._stop_event.set()
         self._wake_event.set()
         if self._thread is not None:
+            self._send_shutdown_alert()
             self._thread.join(timeout=5)
         self._flush_state(force=True)
 
@@ -551,9 +729,16 @@ class UptimeMonitor:
         while not self._stop_event.is_set():
             cfg = self._get_config()
             mon_cfg = cfg.get("monitor") or {}
+            if not self._startup_notified:
+                with suppress(Exception):
+                    self._send_startup_recovery_alert(mon_cfg)
             if mon_cfg.get("enabled", True):
                 with suppress(Exception):
                     self.run_once()
+            # Ping external Dead-Man's-Switch URL (e.g. healthchecks.io) so it alerts if Pi loses power/internet
+            hb_url = str(mon_cfg.get("heartbeat_url") or "").strip()
+            if hb_url:
+                self._ping_deadmans_switch(hb_url)
             # Background new-device scan every 2 minutes when NetworkScanner is attached
             if self.network_scanner is not None and (time.monotonic() - self._last_net_scan) >= 120.0:
                 self._last_net_scan = time.monotonic()
@@ -593,17 +778,25 @@ class UptimeMonitor:
                     summary = "\n".join(f"- {t}: {m}" for t, m in deferred[:8])
                     send_notifications(notif_cfg, f"COCO Quiet Hours Summary ({len(deferred)} alerts)", summary)
 
-            # Daily Morning Digest at configured local HH:MM
+            # Daily Morning Digest at configured local HH:MM (retries every 5 min on transient failure)
             dg_cfg = mon_cfg.get("digest") or {}
             if dg_cfg.get("enabled", False):
                 now_local = datetime.now()
                 today_key = now_local.strftime("%Y-%m-%d")
                 target_min = parse_hhmm(str(dg_cfg.get("time") or "08:00"))
                 cur_min = now_local.hour * 60 + now_local.minute
-                if target_min is not None and cur_min >= target_min and self._last_digest_date != today_key:
-                    self._last_digest_date = today_key
-                    with suppress(Exception):
+                can_retry = (time.monotonic() - self._last_digest_attempt) >= 300.0
+                if target_min is not None and cur_min >= target_min and self._last_digest_date != today_key and can_retry:
+                    self._last_digest_attempt = time.monotonic()
+                    try:
                         self.send_morning_digest_now()
+                        self._last_digest_date = today_key
+                        self._last_digest_error = ""
+                        self._flush_state(force=True)
+                        LOG.info("Daily Morning Digest sent for %s", today_key)
+                    except Exception as exc:
+                        self._last_digest_error = str(exc)
+                        LOG.warning("Daily Morning Digest failed (will retry in 5 min): %s", exc)
 
             # Periodic ISP/VPN speed history check
             spd_cfg = mon_cfg.get("speed_history") or {}
@@ -715,7 +908,16 @@ class UptimeMonitor:
                 if up:
                     if entry.get("alerting"):
                         down_since = entry.get("down_since") or "earlier"
-                        msg = f"{name} is back UP ({latency_ms or 0:.0f} ms). Was down since {down_since}."
+                        dur_part = ""
+                        with suppress(Exception):
+                            dt_start = datetime.fromisoformat(down_since.replace("Z", "+00:00"))
+                            dur_part = f" (down {_format_duration((datetime.now(timezone.utc) - dt_start).total_seconds())})"
+                        uptime_now = round((entry["checks_up"] * 100.0) / max(1, entry["checks_total"]), 1)
+                        msg = (
+                            f"✅ {name} is back UP{dur_part}\n"
+                            f"⚡ Latency: {latency_ms or 0:.0f} ms | Uptime: {uptime_now}%\n"
+                            f"📌 Target: {target.get('host', tid)}"
+                        )
                         new_alerts.append((f"[RECOVERED] {name}", msg))
                         self._record_incident(name, "recovered", msg, now_iso)
                         state_changed = True
@@ -729,7 +931,12 @@ class UptimeMonitor:
                         entry["down_since"] = now_iso
                     if fails >= threshold and not entry.get("alerting"):
                         entry["alerting"] = True
-                        msg = f"{name} failed {fails} consecutive checks ({detail})."
+                        iface_info = f" via {target['interface']}" if target.get("interface") else ""
+                        msg = (
+                            f"❌ {name} failed {fails} consecutive checks\n"
+                            f"📌 Target: {target.get('host', tid)}{iface_info}\n"
+                            f"💬 Detail: {detail}"
+                        )
                         new_alerts.append((f"[DOWN] {name}", msg))
                         self._record_incident(name, "down", msg, now_iso)
                         state_changed = True
@@ -818,7 +1025,12 @@ class UptimeMonitor:
             return
         self._last_flush = now
         with self._lock:
-            payload = {"metrics": self._metrics, "incidents": self._incidents}
+            payload = {
+                "metrics": self._metrics,
+                "incidents": self._incidents,
+                "last_digest_date": self._last_digest_date,
+                "last_heartbeat_ts": time.time(),
+            }
         with suppress(OSError):
             vm.write_json_atomic(self.state_path, payload, mode=0o600)
 
@@ -855,6 +1067,7 @@ class UptimeMonitor:
                 )
             incidents = list(self._incidents[:25])
 
+        now_local = datetime.now().astimezone()
         return {
             "enabled": bool(mon_cfg.get("enabled", True)),
             "interval_seconds": int(mon_cfg.get("interval_seconds", 60)),
@@ -863,6 +1076,12 @@ class UptimeMonitor:
             "notifications": mask_notification_config(mon_cfg.get("notifications") or {}),
             "quiet_hours": mon_cfg.get("quiet_hours") or {"enabled": False, "start": "23:00", "end": "07:00"},
             "digest": mon_cfg.get("digest") or {"enabled": False, "time": "08:00"},
+            "last_digest_date": self._last_digest_date,
+            "last_digest_error": self._last_digest_error,
+            "pi_local_time": now_local.strftime("%H:%M"),
+            "pi_timezone": now_local.tzname() or "local",
+            "heartbeat_url": str(mon_cfg.get("heartbeat_url") or ""),
+            "pi_lifecycle_alerts": bool(mon_cfg.get("pi_lifecycle_alerts", True)),
             "speed_history": self.get_speed_history(),
             "speed_schedule": mon_cfg.get("speed_history") or {"enabled": True, "interval_hours": 6, "megabytes": 10},
         }
@@ -958,11 +1177,16 @@ class UptimeMonitor:
         )
         if not any_enabled:
             raise ValueError("Enable and save at least one notification channel first.")
-        errors = send_notifications(
-            notif_cfg,
-            "[TEST] rp-inky Watchdog",
-            f"Test alert from your Raspberry Pi 4 at {vm.utc_now_iso()}.",
+        health = sh.get_system_health()
+        cpu_str = f"{health['cpu_temp_c']:.1f}°C" if health.get("cpu_temp_c") is not None else "N/A"
+        sd = health.get("disk") or {}
+        now_local = datetime.now().astimezone()
+        msg = (
+            f"✅ Telegram & Watchdog notifications are working!\n"
+            f"🖥️ Pi Health: CPU {cpu_str} | SD {sd.get('pct', '?')}% | Up {health.get('uptime_human', '-')}\n"
+            f"⏰ Pi Local Clock: {now_local.strftime('%H:%M')} {now_local.tzname() or 'local'}"
         )
+        errors = send_notifications(notif_cfg, "[TEST] COCO Home Watchdog", msg)
         if errors:
             raise RuntimeError("; ".join(errors))
         return {"sent": True}

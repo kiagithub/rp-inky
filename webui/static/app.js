@@ -739,6 +739,13 @@
       }
     }
 
+    const clockMeta = $("#digest-clock-meta");
+    if (clockMeta && snap.pi_local_time) {
+      const sentInfo = snap.last_digest_date ? ` • Last digest sent: ${snap.last_digest_date}` : " • No digest sent yet";
+      const errInfo = snap.last_digest_error ? ` • Last error: ${snap.last_digest_error}` : "";
+      clockMeta.textContent = `Pi Clock: ${snap.pi_local_time} ${snap.pi_timezone || ""}${sentInfo}${errInfo}`;
+    }
+
     const schedForm = $("#schedule-form");
     const editingSched = schedFormDirty || (schedForm && schedForm.contains(document.activeElement));
     if (!editingSched) {
@@ -751,6 +758,8 @@
       if ($("#quiet-start")) $("#quiet-start").value = qh.start || "23:00";
       if ($("#quiet-end")) $("#quiet-end").value = qh.end || "07:00";
       if ($("#speed-interval-hrs")) $("#speed-interval-hrs").value = String(sp.interval_hours || 6);
+      if ($("#pi-lifecycle-alerts")) $("#pi-lifecycle-alerts").checked = snap.pi_lifecycle_alerts !== false;
+      if ($("#pi-heartbeat-url")) $("#pi-heartbeat-url").value = snap.heartbeat_url || "";
     }
 
     renderSpeedHistoryChart(snap.speed_history || {});
@@ -773,10 +782,12 @@
               end: $("#quiet-end").value.trim(),
             },
             speed_history: { enabled: true, interval_hours: parseInt($("#speed-interval-hrs").value || "6", 10) },
+            pi_lifecycle_alerts: $("#pi-lifecycle-alerts") ? $("#pi-lifecycle-alerts").checked : true,
+            heartbeat_url: $("#pi-heartbeat-url") ? $("#pi-heartbeat-url").value.trim() : "",
           },
         });
         schedFormDirty = false;
-        showToast("Saved Morning Digest & Quiet Hours schedule!");
+        showToast("Saved Schedule & Pi-Down Alert settings!");
         loadMonitor();
       } catch (err) {
         showToast(err.message, true);
