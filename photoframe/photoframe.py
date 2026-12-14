@@ -1389,8 +1389,15 @@ def run_cycle(config, args, fonts, resolver, display):
     photo = None
     saturation_override = None
 
+    new_wisdom_offset: Optional[int] = None
     if use_dashboard:
-        offset = int(state.get("wisdom_offset") or 0)
+        # Advance to a fresh quote/fact on every automatic weather refresh
+        # (preserve offset if Web UI just forced a specific dashboard preview).
+        if state.get("force_view") == "dashboard":
+            offset = int(state.get("wisdom_offset") or 0)
+        else:
+            offset = int(state.get("wisdom_offset") or 0) + 1
+            new_wisdom_offset = offset
         wisdom = pfd.select_daily_wisdom(config, config["_state_dir"], offset=offset, offline=args.offline)
         frame = pfd.render_dashboard_frame(weather, wisdom, config)
         # Pure 6-colour palette quantization (saturation=0.0) eliminates dithering speckles on text/icons
@@ -1426,6 +1433,8 @@ def run_cycle(config, args, fonts, resolver, display):
         # Only clear force_view if no newer photo request arrived while rendering
         if latest_state.get("force_view") == "dashboard":
             latest_state.pop("force_view", None)
+        if new_wisdom_offset is not None:
+            latest_state["wisdom_offset"] = new_wisdom_offset
         latest_state["last_view"] = "dashboard"
         with suppress(OSError):
             write_json_atomic(state_path, latest_state)

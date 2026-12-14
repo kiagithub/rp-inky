@@ -365,6 +365,7 @@ def trigger_frame_action(
     elif action == "dashboard":
         state.pop("pinned_image", None)
         state.pop("next_image", None)
+        state["wisdom_offset"] = int(state.get("wisdom_offset") or 0) + 1
         state["force_view"] = "dashboard"
         state["last_view"] = "dashboard"
         target_view = "dashboard"

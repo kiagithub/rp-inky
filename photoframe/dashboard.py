@@ -549,45 +549,45 @@ def render_dashboard_frame(
     draw = ImageDraw.Draw(canvas)
 
     bold_path = pf._first_existing([config["fonts"].get("bold"), *pf.BOLD_FONT_CANDIDATES])
-    f_header_city = pf._load_font(bold_path, 26)
-    f_header_date = pf._load_font(bold_path, 23)
+    f_header_city = pf._load_font(bold_path, 30)
+    f_header_date = pf._load_font(bold_path, 27)
     f_hero_temp = pf._load_font(bold_path, 82)
     f_hero_cond = pf._load_font(bold_path, 26)
     f_hero_sub = pf._load_font(bold_path, 24)
-    f_col_hour = pf._load_font(bold_path, 26)
-    f_col_temp = pf._load_font(bold_path, 38)
-    f_col_rain = pf._load_font(bold_path, 26)
+    f_col_hour = pf._load_font(bold_path, 23)
+    f_col_temp = pf._load_font(bold_path, 32)
+    f_col_rain = pf._load_font(bold_path, 23)
 
     ref_dt = now or datetime.now()
     unit = "°F" if config["weather"].get("units") == "imperial" else "°C"
 
-    # 1. Header bar (0..62) — solid BLACK with WHITE city & YELLOW weekday/date
-    draw.rectangle((0, 0, WIDTH, 62), fill=BLACK)
+    # 1. Header bar (0..70) — tall solid BLACK bar with large WHITE city & YELLOW weekday/date
+    draw.rectangle((0, 0, WIDTH, 70), fill=BLACK)
     city_label = clean_display_text(
         getattr(weather, "location_name", None) or config["weather"].get("location") or "WEATHER"
     ).upper()
     date_label = f"{WEEKDAYS[ref_dt.weekday()]} {ref_dt.day:02d} {MONTHS_UPPER[ref_dt.month - 1]}"
 
     date_w = pf.text_width(f_header_date, date_label)
-    max_city_w = max(120, WIDTH - date_w - 56)
+    max_city_w = max(120, WIDTH - date_w - 52)
     city_trunc = pf.truncate_text(city_label, f_header_city, max_city_w)
-    pf.paste_text(canvas, (20, 17), city_trunc, f_header_city, WHITE)
-    pf.paste_text(canvas, (WIDTH - 20 - date_w, 19), date_label, f_header_date, YELLOW)
+    pf.paste_text(canvas, (18, 19), city_trunc, f_header_city, WHITE)
+    pf.paste_text(canvas, (WIDTH - 18 - date_w, 21), date_label, f_header_date, YELLOW)
 
-    # 2. Hero current weather (62..248)
+    # 2. Hero current weather (70..248)
     temp_val = getattr(weather, "temperature", None) if weather else None
     temp_str = f"{round(temp_val)}{unit}" if temp_val is not None else f"--{unit}"
     code_val = getattr(weather, "code", None) if weather else None
     is_day = (getattr(weather, "is_day", True) is not False) if weather else True
     cond_label, icon_key = pf.weather_code_info(code_val) if code_val is not None else ("Forecast", "partly")
 
-    paste_multicolor_weather_icon(canvas, (18, 80), icon_key, is_day, 108)
+    paste_multicolor_weather_icon(canvas, (18, 86), icon_key, is_day, 104)
 
-    hero_x = 140
-    pf.paste_text(canvas, (hero_x, 72), temp_str, f_hero_temp, BLACK)
+    hero_x = 138
+    pf.paste_text(canvas, (hero_x, 76), temp_str, f_hero_temp, BLACK)
     pf.paste_text(
         canvas,
-        (hero_x, 166),
+        (hero_x, 168),
         pf.truncate_text(clean_display_text(cond_label), f_hero_cond, WIDTH - hero_x - 18),
         f_hero_cond,
         BLACK,
@@ -598,7 +598,7 @@ def render_dashboard_frame(
     low_val = getattr(weather, "low", None) if weather else None
 
     sub_x = hero_x
-    sub_y = 203
+    sub_y = 205
     if rain_now is not None:
         rain_color = RED if rain_now >= 70 else BLUE
         paste_raindrop(canvas, (sub_x, sub_y), 26, rain_color)
@@ -619,49 +619,49 @@ def render_dashboard_frame(
     # Thick divider
     draw.rectangle((16, 248, WIDTH - 16, 251), fill=BLACK)
 
-    # 3. 4-Column Hourly Forecast + Rain Chance (252..530) — clean, large icons & droplets (no boxes)
+    # 3. Compact 4-Column Hourly Forecast + Rain Chance (252..454)
     slots: list[dict[str, Any]] = list(getattr(weather, "hourly", None) or []) if weather else []
     col_count = 4
     col_w = (WIDTH - 24) // col_count  # 114 px each
 
     if not slots:
-        pf.paste_centered(canvas, 372, "Hourly forecast unavailable", f_hero_cond, BLACK)
+        pf.paste_centered(canvas, 340, "Hourly forecast unavailable", f_hero_cond, BLACK)
     else:
         for idx, slot in enumerate(slots[:col_count]):
             cx0 = 12 + idx * col_w
             center_x = cx0 + col_w // 2
             if idx > 0:
-                draw.line([(cx0, 266), (cx0, 516)], fill=BLACK, width=1)
+                draw.line([(cx0, 262), (cx0, 444)], fill=BLACK, width=1)
 
             # Time label (e.g. 3PM)
             lbl = clean_display_text(str(slot.get("label") or ""))
             lw = pf.text_width(f_col_hour, lbl)
-            pf.paste_text(canvas, (center_x - lw // 2, 266), lbl, f_col_hour, BLACK)
+            pf.paste_text(canvas, (center_x - lw // 2, 260), lbl, f_col_hour, BLACK)
 
-            # Large Weather symbol (72x72)
+            # Compact Weather symbol (56x56)
             _, s_icon = pf.weather_code_info(slot.get("code"))
-            paste_multicolor_weather_icon(canvas, (center_x - 36, 306), s_icon, bool(slot.get("is_day", True)), 72)
+            paste_multicolor_weather_icon(canvas, (center_x - 28, 292), s_icon, bool(slot.get("is_day", True)), 56)
 
-            # Hourly temp (38px bold)
+            # Hourly temp (32px bold)
             stemp = f"{round(slot['temp'])}°" if slot.get("temp") is not None else "--"
             tw = pf.text_width(f_col_temp, stemp)
-            pf.paste_text(canvas, (center_x - tw // 2, 394), stemp, f_col_temp, BLACK)
+            pf.paste_text(canvas, (center_x - tw // 2, 356), stemp, f_col_temp, BLACK)
 
-            # Rain droplet + bold percentage (26px)
+            # Rain droplet + percentage (23px bold)
             rain_pct = int(slot.get("rain") or 0)
             r_txt = f"{rain_pct}%"
             r_col = RED if rain_pct >= 70 else (BLUE if rain_pct >= 20 else BLACK)
             drop_col = RED if rain_pct >= 70 else BLUE
-            drop_sz = 26
-            group_w = drop_sz + 5 + pf.text_width(f_col_rain, r_txt)
+            drop_sz = 22
+            group_w = drop_sz + 4 + pf.text_width(f_col_rain, r_txt)
             gx = center_x - group_w // 2
-            paste_raindrop(canvas, (gx, 462), drop_sz, drop_col)
-            pf.paste_text(canvas, (gx + drop_sz + 5, 461), r_txt, f_col_rain, r_col)
+            paste_raindrop(canvas, (gx, 408), drop_sz, drop_col)
+            pf.paste_text(canvas, (gx + drop_sz + 4, 407), r_txt, f_col_rain, r_col)
 
-    # Ornamental editorial divider above Daily Wisdom card (y = 528)
+    # Ornamental editorial divider above Quote / Fact card (y = 462)
     kind = str(wisdom.get("kind") or "quote").lower()
     accent_color = RED if kind == "quote" else BLUE
-    div_y = 528
+    div_y = 462
     mid_x = WIDTH // 2
     draw.line([(24, div_y), (mid_x - 22, div_y)], fill=BLACK, width=2)
     draw.line([(mid_x + 22, div_y), (WIDTH - 24, div_y)], fill=BLACK, width=2)
@@ -671,26 +671,16 @@ def render_dashboard_frame(
         outline=BLACK,
     )
 
-    # 4. Editorial Daily Quote / Fun Fact Card (542..786) — no yellow box, classic Serif typography
+    # 4. Editorial Quote / Fun Fact Card (478..720) — clean Serif typography without kicker label
     serif_bold_path = pf._first_existing([*SERIF_BOLD_CANDIDATES, bold_path])
     serif_reg_path = pf._first_existing([*SERIF_REGULAR_CANDIDATES, serif_bold_path, bold_path])
-
-    f_kicker = pf._load_font(bold_path, 15)
-    f_attr = pf._load_font(serif_bold_path, 19)
-
-    kicker = "DID YOU KNOW" if kind == "fact" else ("DAILY NOTE" if kind == "note" else "QUOTE OF THE DAY")
-    icon_x, icon_y = 26, 544
-    if kind == "quote":
-        paste_quote_mark(canvas, (icon_x, icon_y), 34, accent_color)
-    else:
-        paste_spark_icon(canvas, (icon_x, icon_y + 2), 30, accent_color)
-    pf.paste_text(canvas, (icon_x + 42, icon_y + 10), kicker, f_kicker, accent_color)
+    f_attr = pf._load_font(serif_bold_path, 21)
 
     raw_body = clean_display_text(str(wisdom.get("text") or "").strip()).strip('"')
     body_text = raw_body
     source_text = clean_display_text(str(wisdom.get("source") or "").strip())
 
-    # Optional COCO Home indoor sensor strip at bottom (y = 750..796) when fresh readings exist
+    # Optional COCO Home indoor sensor strip at bottom (y = 726..800, 74px tall for distance reading)
     sensors = home_sensors if home_sensors is not None else load_home_sensor_snapshot(config)
     sensor_pills: list[tuple[str, str, tuple[int, int, int]]] = []
     if isinstance(sensors, dict):
@@ -710,30 +700,30 @@ def render_dashboard_frame(
                 f"{round(float(in_c))}C" if in_c is not None else f"{round(float(in_f))}F"
             )
             rh_part = f" {round(float(in_rh))}%" if in_rh is not None else ""
-            sensor_pills.append(("IN", f"{t_disp}{rh_part}", BLUE))
+            sensor_pills.append(("INDOOR", f"{t_disp}{rh_part}", BLUE))
 
         lr_pct = sensors.get("litter_drawer_pct")
         if lr_pct is not None:
             lr_int = round(float(lr_pct))
             lr_col = RED if lr_int >= 85 else (BLACK if lr_int >= 60 else GREEN)
-            sensor_pills.append(("LR", f"{lr_int}%", lr_col))
+            sensor_pills.append(("LITTER", f"{lr_int}%", lr_col))
 
     has_home_strip = bool(sensor_pills)
 
     # Left vertical accent bar aligns cleanly beside the wrapped quote body
     text_left = 44
     max_text_w = WIDTH - text_left - 24
-    avail_top = 584 if has_home_strip else 588
-    avail_bottom = (708 if source_text else 738) if has_home_strip else (746 if source_text else 778)
+    avail_top = 480
+    avail_bottom = (680 if source_text else 712) if has_home_strip else (744 if source_text else 780)
     avail_h = avail_bottom - avail_top
 
-    chosen_font = pf._load_font(serif_reg_path, 22)
+    chosen_font = pf._load_font(serif_reg_path, 24)
     wrapped_lines: list[str] = []
-    line_step = 28
+    line_step = 30
 
-    # Refined serif scale (25 -> 23 -> 21 -> 19 -> 17) fits both short and longer quotes gracefully
-    for pt in (25, 23, 21, 19, 17):
-        candidate_font = pf._load_font(serif_bold_path if pt >= 21 else serif_reg_path, pt)
+    # Generous serif scale (28 -> 26 -> 24 -> 22 -> 20 -> 18) for clean distance legibility
+    for pt in (28, 26, 24, 22, 20, 18):
+        candidate_font = pf._load_font(serif_bold_path if pt >= 22 else serif_reg_path, pt)
         lines = wrap_text_lines(body_text, candidate_font, max_text_w, pf.text_width)
         lh = pf.text_metrics(candidate_font, "Ay")[1] + 8
         if len(lines) * lh <= avail_h:
@@ -742,7 +732,7 @@ def render_dashboard_frame(
             line_step = lh
             break
     else:
-        chosen_font = pf._load_font(serif_reg_path, 16)
+        chosen_font = pf._load_font(serif_reg_path, 17)
         lh = pf.text_metrics(chosen_font, "Ay")[1] + 6
         max_lines = max(2, avail_h // lh)
         all_lines = wrap_text_lines(body_text, chosen_font, max_text_w, pf.text_width)
@@ -767,27 +757,29 @@ def render_dashboard_frame(
         attr_trunc = pf.truncate_text(source_text, f_attr, WIDTH - 84)
         aw = pf.text_width(f_attr, attr_trunc)
         attr_x = WIDTH - 26 - aw
-        attr_y = 716 if has_home_strip else 758
-        draw.line([(attr_x - 36, attr_y + 10), (attr_x - 10, attr_y + 10)], fill=accent_color, width=2)
+        attr_y = 688 if has_home_strip else 754
+        draw.line([(attr_x - 36, attr_y + 11), (attr_x - 10, attr_y + 11)], fill=accent_color, width=2)
         pf.paste_text(canvas, (attr_x, attr_y), attr_trunc, f_attr, BLACK)
 
     if has_home_strip:
-        strip_y = 750
+        strip_y = 726
         draw.rectangle((0, strip_y, WIDTH, HEIGHT), fill=BLACK)
-        f_s_lbl = pf._load_font(bold_path, 15)
-        f_s_val = pf._load_font(bold_path, 22)
+        f_s_lbl = pf._load_font(bold_path, 18)
+        f_s_val_lg = pf._load_font(bold_path, 28)
+        f_s_val_md = pf._load_font(bold_path, 24)
         seg_w = WIDTH // len(sensor_pills)
         for idx, (s_lbl, s_val, s_col) in enumerate(sensor_pills):
             sx0 = idx * seg_w
+            center_sx = sx0 + seg_w // 2
             if idx > 0:
-                draw.line([(sx0, strip_y + 10), (sx0, HEIGHT - 10)], fill=WHITE, width=1)
-            # High-contrast colors on solid BLACK footer strip (YELLOW / WHITE / RED / GREEN)
+                draw.line([(sx0, strip_y + 12), (sx0, HEIGHT - 12)], fill=WHITE, width=2)
+            # High-contrast colors on solid BLACK footer strip (YELLOW / GREEN / RED)
             val_col = RED if s_col == RED else (YELLOW if s_col == BLUE else GREEN)
             lbl_w = pf.text_width(f_s_lbl, s_lbl)
-            val_w = pf.text_width(f_s_val, s_val)
-            total_w = lbl_w + 7 + val_w
-            gx = sx0 + (seg_w - total_w) // 2
-            pf.paste_text(canvas, (gx, strip_y + 17), s_lbl, f_s_lbl, WHITE)
-            pf.paste_text(canvas, (gx + lbl_w + 7, strip_y + 12), s_val, f_s_val, val_col)
+            val_font = f_s_val_lg if pf.text_width(f_s_val_lg, s_val) <= (seg_w - 14) else f_s_val_md
+            val_trunc = pf.truncate_text(s_val, val_font, seg_w - 10)
+            val_w = pf.text_width(val_font, val_trunc)
+            pf.paste_text(canvas, (center_sx - lbl_w // 2, strip_y + 10), s_lbl, f_s_lbl, WHITE)
+            pf.paste_text(canvas, (center_sx - val_w // 2, strip_y + 34), val_trunc, val_font, val_col)
 
     return canvas
