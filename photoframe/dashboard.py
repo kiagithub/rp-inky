@@ -658,29 +658,22 @@ def render_dashboard_frame(
             paste_raindrop(canvas, (gx, 408), drop_sz, drop_col)
             pf.paste_text(canvas, (gx + drop_sz + 4, 407), r_txt, f_col_rain, r_col)
 
-    # Ornamental editorial divider above Quote / Fact card (y = 462)
+    # Thick divider below hourly forecast (matches top divider)
+    draw.rectangle((16, 460, WIDTH - 16, 463), fill=BLACK)
+
+    # 4. Editorial Quote / Fun Fact Card (474..706) — clean Serif typography without kicker label
     kind = str(wisdom.get("kind") or "quote").lower()
     accent_color = RED if kind == "quote" else BLUE
-    div_y = 462
-    mid_x = WIDTH // 2
-    draw.line([(24, div_y), (mid_x - 22, div_y)], fill=BLACK, width=2)
-    draw.line([(mid_x + 22, div_y), (WIDTH - 24, div_y)], fill=BLACK, width=2)
-    draw.polygon(
-        [(mid_x, div_y - 8), (mid_x + 9, div_y), (mid_x, div_y + 8), (mid_x - 9, div_y)],
-        fill=accent_color,
-        outline=BLACK,
-    )
-
-    # 4. Editorial Quote / Fun Fact Card (478..720) — clean Serif typography without kicker label
     serif_bold_path = pf._first_existing([*SERIF_BOLD_CANDIDATES, bold_path])
     serif_reg_path = pf._first_existing([*SERIF_REGULAR_CANDIDATES, serif_bold_path, bold_path])
-    f_attr = pf._load_font(serif_bold_path, 21)
+    f_attr = pf._load_font(serif_bold_path, 20)
 
     raw_body = clean_display_text(str(wisdom.get("text") or "").strip()).strip('"')
     body_text = raw_body
     source_text = clean_display_text(str(wisdom.get("source") or "").strip())
 
-    # Optional COCO Home indoor sensor strip at bottom (y = 726..800, 74px tall for distance reading)
+    # Optional COCO Home indoor sensor footer bar (y = 712..800, 88px tall for distance reading)
+    # Shows CO2, Indoor Temp, and Indoor Humidity in 3 large, clear columns (no Litter-Robot).
     sensors = home_sensors if home_sensors is not None else load_home_sensor_snapshot(config)
     sensor_pills: list[tuple[str, str, tuple[int, int, int]]] = []
     if isinstance(sensors, dict):
@@ -696,25 +689,21 @@ def render_dashboard_frame(
         in_rh = sensors.get("indoor_humidity")
         use_imp = config["weather"].get("units") == "imperial"
         if in_f is not None or in_c is not None:
-            t_disp = f"{round(float(in_f))}F" if (use_imp and in_f is not None) else (
-                f"{round(float(in_c))}C" if in_c is not None else f"{round(float(in_f))}F"
+            t_disp = f"{round(float(in_f))}°F" if (use_imp and in_f is not None) else (
+                f"{round(float(in_c))}°C" if in_c is not None else f"{round(float(in_f))}°F"
             )
-            rh_part = f" {round(float(in_rh))}%" if in_rh is not None else ""
-            sensor_pills.append(("INDOOR", f"{t_disp}{rh_part}", BLUE))
+            sensor_pills.append(("TEMP", t_disp, YELLOW))
 
-        lr_pct = sensors.get("litter_drawer_pct")
-        if lr_pct is not None:
-            lr_int = round(float(lr_pct))
-            lr_col = RED if lr_int >= 85 else (BLACK if lr_int >= 60 else GREEN)
-            sensor_pills.append(("LITTER", f"{lr_int}%", lr_col))
+        if in_rh is not None:
+            sensor_pills.append(("HUMIDITY", f"{round(float(in_rh))}%", WHITE))
 
     has_home_strip = bool(sensor_pills)
 
     # Left vertical accent bar aligns cleanly beside the wrapped quote body
     text_left = 44
     max_text_w = WIDTH - text_left - 24
-    avail_top = 480
-    avail_bottom = (680 if source_text else 712) if has_home_strip else (744 if source_text else 780)
+    avail_top = 474
+    avail_bottom = (668 if source_text else 700) if has_home_strip else (744 if source_text else 780)
     avail_h = avail_bottom - avail_top
 
     chosen_font = pf._load_font(serif_reg_path, 24)
@@ -757,29 +746,27 @@ def render_dashboard_frame(
         attr_trunc = pf.truncate_text(source_text, f_attr, WIDTH - 84)
         aw = pf.text_width(f_attr, attr_trunc)
         attr_x = WIDTH - 26 - aw
-        attr_y = 688 if has_home_strip else 754
+        attr_y = 676 if has_home_strip else 754
         draw.line([(attr_x - 36, attr_y + 11), (attr_x - 10, attr_y + 11)], fill=accent_color, width=2)
         pf.paste_text(canvas, (attr_x, attr_y), attr_trunc, f_attr, BLACK)
 
     if has_home_strip:
-        strip_y = 726
+        strip_y = 712
         draw.rectangle((0, strip_y, WIDTH, HEIGHT), fill=BLACK)
-        f_s_lbl = pf._load_font(bold_path, 18)
-        f_s_val_lg = pf._load_font(bold_path, 28)
-        f_s_val_md = pf._load_font(bold_path, 24)
+        f_s_lbl = pf._load_font(bold_path, 20)
+        f_s_val_lg = pf._load_font(bold_path, 34)
+        f_s_val_md = pf._load_font(bold_path, 28)
         seg_w = WIDTH // len(sensor_pills)
-        for idx, (s_lbl, s_val, s_col) in enumerate(sensor_pills):
+        for idx, (s_lbl, s_val, val_col) in enumerate(sensor_pills):
             sx0 = idx * seg_w
             center_sx = sx0 + seg_w // 2
             if idx > 0:
-                draw.line([(sx0, strip_y + 12), (sx0, HEIGHT - 12)], fill=WHITE, width=2)
-            # High-contrast colors on solid BLACK footer strip (YELLOW / GREEN / RED)
-            val_col = RED if s_col == RED else (YELLOW if s_col == BLUE else GREEN)
+                draw.line([(sx0, strip_y + 14), (sx0, HEIGHT - 14)], fill=WHITE, width=2)
             lbl_w = pf.text_width(f_s_lbl, s_lbl)
             val_font = f_s_val_lg if pf.text_width(f_s_val_lg, s_val) <= (seg_w - 14) else f_s_val_md
             val_trunc = pf.truncate_text(s_val, val_font, seg_w - 10)
             val_w = pf.text_width(val_font, val_trunc)
-            pf.paste_text(canvas, (center_sx - lbl_w // 2, strip_y + 10), s_lbl, f_s_lbl, WHITE)
-            pf.paste_text(canvas, (center_sx - val_w // 2, strip_y + 34), val_trunc, val_font, val_col)
+            pf.paste_text(canvas, (center_sx - lbl_w // 2, strip_y + 11), s_lbl, f_s_lbl, WHITE)
+            pf.paste_text(canvas, (center_sx - val_w // 2, strip_y + 39), val_trunc, val_font, val_col)
 
     return canvas
